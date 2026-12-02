@@ -53,6 +53,10 @@ struct SearchQueriesView: View {
     /// The header's text case (macOS headers are upper case).
     var headerTextCase: Text.Case?
 
+    /// Whether a claim searched in its own words is told under the queries;
+    /// off where the screen's notices already tell it.
+    var showsClaimNotice = true
+
     @State private var isExpanded = false
 
     var body: some View {
@@ -92,6 +96,12 @@ struct SearchQueriesView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityHint("Shows every search query and what each found")
+                }
+                if showsClaimNotice, let notice = SearchQueryLog.claimSearchedNotice(for: rows.map { $0.record }) {
+                    Text(notice)
+                        .font(.caption2)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }

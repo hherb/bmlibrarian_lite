@@ -217,7 +217,8 @@ class LLMService @Inject constructor(
      * @param model The model ID to use
      * @param claim The medical claim to convert
      * @param onUsage Told each answered request's token counts (#818)
-     * @return Result containing the StructuredQuery for provider-specific translation
+     * @return Result containing the StructuredQuery for provider-specific translation;
+     *   an answer that cannot be read, or holds no search term, is an [LLMError.ParseError]
      */
     suspend fun convertToStructuredQuery(
         provider: LLMProvider,
@@ -268,7 +269,8 @@ class LLMService @Inject constructor(
             temperature = 0.1,
             onUsage = onUsage
         ).mapCatching { result ->
-            StructuredQuery.parse(result.content)
+            // One with no search term is no query: built, it would be the filters alone
+            StructuredQuery.parse(result.content)?.takeUnless { it.isEmpty }
                 ?: throw LLMError.ParseError("Failed to parse structured query from LLM response", result.content)
         }
     }

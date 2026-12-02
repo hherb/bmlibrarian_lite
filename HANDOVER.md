@@ -10,10 +10,10 @@ its slice has landed; add a new section when handing off new work.
 
 **Release: desktop 0.6.0, apps 1.9.0** (plan
 `docs/superpowers/plans/2026-11-08-release-0.6.0-and-1.9.0.md`).
-- **Tasks 1–10 done** (merge `0641e80c`). Deferred: #744, #527.
-- **Task 11, desktop: published 2026-11-10** from `0641e80c` (PyPI, tag
-  `0.6.0`, signed DMG; `twine` needs `packaging>=26`). **mypy is out of the
-  next DMG** (#750), checked by a PyInstaller analysis, not yet a full build.
+- **Tasks 1–10 done** (merge `0641e80c`; deferred: #744, #527), and **the
+  desktop is published** (2026-11-10: PyPI, tag `0.6.0`, signed DMG; `twine`
+  needs `packaging>=26`). **mypy is out of the next DMG** (#750), checked by
+  a PyInstaller analysis, not yet a full build.
 - **Task 11, apps: the maintainer's.** Apple: the 1.6 → 1.9.0 upgrade passed
   on an iPhone 13 Pro Max (2026-11-11; the "no dSYM" warning is `BmlibFFI`,
   #752, expected). Left: archive both schemes, upload, tags `appstore_1.9` /
@@ -71,62 +71,51 @@ others may, when a record could not be read).
   owed). The iOS half is phase 4. **Android's instrumented tests crash on
   API 36** (Espresso 3.5.1, **#806**; CI runs none).
 
-**Retraction checking, Android: done** (PRs #655, #661; design in
-`doc/developer/retraction_checking.md`). *Check again* names why papers stay
-unchecked from its own answers only (#660, #668, all three platforms).
-**A row this build cannot read** is overwritten only by a fully answered
-check **or a retraction**, whatever was down (#669, all three platforms;
-a concern still cannot, since the row may hold a retraction). A row naming
-a status, lookup or deciding evidence source/kind this build does not know
-is unreadable on all three, and never reused (`PaperRetractionCheck.isReadable`
-on both apps, bmlib's `from_dict` on the desktop; #705). **Both apps decide once per
-paper key**, as the desktop's `check` (#671 Android, #688 Apple):
-`RetractionPaper.merged` gives every document of a paper the first DOI,
-first canonical PMID and all publication types, asked once within each screen
-call, and a paper's
-label counts as recorded when any of its documents recorded it. Apple keeps a
-copy per document, so `RetractionCheckRecord.unify` gives a paper's documents
-one copy (`standing`) before deciding; keep it in `adoptSharedRetractionChecks`.
-`standing` merges copies oldest first by `standsAgainst` (the desktop's
-`_keeps`); a copy that decodes but this build cannot read keeps its
-`checkedAt`, replaces any but a retraction (read or not), and is replaced by
-a readable check only when every lookup answered it or it is a retraction
-(#694, the #669 row rule); one that does not decode has no time and beats
-all but a readable retraction the merge keeps (#691). The merge depends on order, so `adopt` merges a copy
-with all its records in one call, never in two steps. The saved-work line's
-warning merges the readable checks the same way (`RetractionCheckRecord.merged`,
-#693), never the newest check; an unreadable one only adds its note.
-**A missing native library** leaves papers unchecked, but stored warnings and a paper's own label still decide; `paperKey` and
-`isReusable` call bmlib, so keep them inside a `LinkageError` guard. **The
-FFI suites need `BMLIB_DIR`** (a bmlib worktree at the pin, `git -C
-~/src/bmlib worktree add --detach <dir> 747e7a80`); without it they skip
-locally, and CI fails if they skip. **A ViewModel test mocks the workflow:
-every new workflow `StateFlow` must be stubbed in the three
-`FactCheckViewModel*Test`s**, or the unstubbed `collect` leaks a
-`KotlinNothingValueException` into a later suite (it surfaced in
-`NetworkRetryTest`). **Cancel stops the run** (#659): each workflow entry
-point records its coroutine as `workflowJob`, and `cancel()` joins it before
-writing the session step; keep that line in any new entry point (a test
-in `FactCheckWorkflowSearchFailureTest` cancels each one). **Cancel does not
-wait on a fetch** (#665): an OkHttp call a run makes goes through
-`OkHttpClient.executeCancellably` (`util/CancellableCall.kt`), never a bare
-`execute()`; a cancel then ends the call and its body read, thrown as the
-cancellation it is (the one bare `execute()` left, `RetractionIndexStore`'s
-export refresh, runs in the service's own scope, not a run's).
-
-**Retraction checking, iOS/macOS: done** (PRs #650, #652; plan
-`docs/superpowers/plans/2026-10-29-retraction-checking-apple.md`). The
-snapshot is the run's record, never rewritten; checks are stored per paper
-in `RetractionCheckRecord` (#651, PR #676; no unique constraint under
-CloudKit, so readers merge duplicates). A check that throws still retracts
-by the record's own label (`PaperRetractionCheck.failed(for:at:)`, #656; a failed *Check again* warns by it on all three, storing nothing, #673; Android also warns of what an answered check found when its rows could not be read), and
-the export cause now reads "(no up-to-date copy is on this device)" in both
-apps, not a Wi-Fi hint a reader on Wi-Fi was given too. **A scored paper with no snapshot row is unchecked in a report written again, never clear** (#657, all three; the snapshot does not gain it); *Check again* checks and counts it (#684: the desktop gives it a row, the apps' line reads its stored check, on Android any session's). A reopen's line counts it unchecked while no check of it is stored (#685: the desktop adds an unchecked row for the line, the apps' `recheckedChecks` the `failed` stand-in).
-**#629 stays open for the maintainer's decision** on item 4 (a re-lost page is
-counted twice; shortfalls keep no offset) and item 7 (counts lost when an
-error follows a cancel). Open: #641, #598, #621, #624, #625, #627, #633–#635;
-Apple #612, #613; Android #614, #615, #617–#619. The apps have no refusal
-handling yet (Python-only rows in `doc/cross_platform/analysis_failure_reporting.md`).
+**Retraction checking: done on all three** (desktop PRs #594, #597, #605;
+Android #655, #661; Apple #650, #652, #676; contract
+`doc/cross_platform/retraction_parity/`). **Read
+`doc/developer/retraction_checking.md` before touching a snapshot, a stored
+check or a *Check again* line**: it holds the rules for an unreadable row
+(#669), the once-per-paper decision (`RetractionPaper.merged`, #671, #688),
+Apple's per-document copies (`RetractionCheckRecord.unify`, `standing`,
+`adoptSharedRetractionChecks`, #694), a failed check (#656, #673) and a
+scored paper with no snapshot row (#657, #684, #685). Not in that file:
+- **Unreadable is also** a row naming a status, lookup or deciding evidence
+  source/kind this build does not know (#705: `PaperRetractionCheck.isReadable`
+  on both apps, bmlib's `from_dict` on the desktop), never reused. An Apple
+  copy that does not decode has no time and beats all but a readable
+  retraction the merge keeps (#691); the saved-work line's warning merges the
+  readable checks (`RetractionCheckRecord.merged`, #693), never the newest.
+  The merge depends on order, so `adopt` merges a copy with all its records
+  in one call, never in two steps.
+- **Android: a missing native library** leaves papers unchecked, but stored
+  warnings and a paper's own label still decide; `paperKey` and `isReusable`
+  call bmlib, so keep them inside a `LinkageError` guard. **The FFI suites
+  need `BMLIB_DIR`** (a bmlib worktree at the pin, `git -C ~/src/bmlib
+  worktree add --detach <dir> 747e7a80`); without it they skip locally, and
+  CI fails if they skip.
+- **A ViewModel test mocks the workflow: every new workflow `StateFlow` must
+  be stubbed in the three `FactCheckViewModel*Test`s**, or the unstubbed
+  `collect` leaks a `KotlinNothingValueException` into a later suite (it
+  surfaced in `NetworkRetryTest`).
+- **Cancel stops the run** (#659): each workflow entry point records its
+  coroutine as `workflowJob`, and `cancel()` joins it before writing the
+  session step; keep that line in any new entry point (a test in
+  `FactCheckWorkflowSearchFailureTest` cancels each one). **Cancel does not
+  wait on a fetch** (#665): an OkHttp call a run makes goes through
+  `OkHttpClient.executeCancellably` (`util/CancellableCall.kt`), never a bare
+  `execute()` (the one left, `RetractionIndexStore`'s export refresh, runs in
+  the service's own scope, not a run's).
+- The desktop takes bmlib from PyPI (`>=0.13.0`, never a git pin). Apple: the
+  snapshot is the run's record, never rewritten; checks are per paper in
+  `RetractionCheckRecord` (no unique constraint under CloudKit, so readers
+  merge duplicates).
+- **#629 stays open for the maintainer's decision** on item 4 (a re-lost page
+  is counted twice; shortfalls keep no offset) and item 7 (counts lost when an
+  error follows a cancel). Open: #641, #598, #621, #624, #625, #627,
+  #633–#635; Apple #612, #613; Android #614, #615, #617–#619. The apps fail a
+  refusal but record no cause code (Python-only rows in
+  `doc/cross_platform/analysis_failure_reporting.md`).
 
 **Owed by the maintainer** (stages C1 and C2 and the desktop browser rescue
 have landed):
@@ -148,10 +137,6 @@ have landed):
   ScienceDirect entry, tick the check, quit; download a supplement there and
   see *Keep this PDF* offered (offscreen smoke passed bar #530's segfault).
 
-**Retraction checking, desktop: done** (PRs #594, #597, #605; contract
-`doc/cross_platform/retraction_parity/`). bmlib from PyPI (`>=0.13.0`, never
-a git pin). Snapshot rows keep `run_status`/`run_deciding` set-once.
-
 ## Recently landed (context)
 
 - **MANTA-4B shadow stage** (`tools/manta_server/README.md`): with a MANTA URL
@@ -172,13 +157,12 @@ a git pin). Snapshot rows keep `run_status`/`run_deciding` set-once.
   cut answer's retry and an empty or refused reply (`LLMResult.holdsAnswer`
   false) included; a request stating none records no row.
 - **A cut answer is asked again with larger limits** (#825/#831 desktop PR
-  #838; apps #822, #831 this branch): only one that generated its whole limit;
+  #838; apps #822, #831 PR #841): only one that generated its whole limit;
   up to three retries (2×, 4×, 8×), each one request, never backed off; usage
   is every request's. Capped only by the model: a 400 stating the maximum
-  (Anthropic `max_tokens: N > M, which is the maximum allowed…`, OpenAI
-  `supports at most M completion tokens`, DeepSeek `valid range of max_tokens
-  is [1, M]`; probed 2026-11-26, Mistral/Groq not) asks the same attempt again
-  within M. Ollama: desktop only within a configured `context_window`; apps
+  (the wordings read are in `doc/developer/guide.md`; probed 2026-11-26,
+  Mistral/Groq not) asks the same attempt again within M. Ollama: desktop
+  only within a configured `context_window`; apps
   `ollamaMaxNumCtx` less the prompt. **Still cut, or a retry failed, every
   caller fails** with the cut error quoting the text (desktop
   `TruncatedResponseError`; iOS `LLMError.cut`; Android
@@ -196,9 +180,15 @@ a git pin). Snapshot rows keep `run_status`/`run_deciding` set-once.
   the claim itself, Android's `ResponseParser.claimQuery` since #840, in each
   provider's syntax: Android builds Europe PMC's itself, iOS quotes
   `PubMedFilters.clinicalPublicationFilter`'s types so `QueryTranslator` maps
-  them); a failed request or a refusal fails the run on the apps. Open: a
-  failed retry reads as a final cut (#842), the reader is not told the claim
-  was searched (#843). Smart search runs none of a cut answer's queries and
+  them); a failed request or a refusal fails the run on the apps. **The
+  reader is told the claim was searched** (#843): the initial query's record
+  carries `claimSearched` (the session's JSON log, no migration; in memory
+  until the search records it) and the notice is read from that log
+  (`SearchQueryLog.claimSearchedNotice`), so history and the iOS PDF show it;
+  Android lists queries on the fact-check screen only. **An answer with no
+  search term is unusable too**, as on the desktop: built, it was the
+  abstract filter alone. Open: a failed retry reads as a final cut (#842).
+  Smart search runs none of a cut answer's queries and
   marks itself tried (iOS `SmartSearchError.cutOff`, Android
   `SmartSearchOutcome.CutOff`). **OpenAI is sent `max_completion_tokens`** on
   both apps: gpt-5.x answers 400 to `max_tokens`. **A refusal**
@@ -268,7 +258,11 @@ a git pin). Snapshot rows keep `run_status`/`run_deciding` set-once.
     persisted tagged union needs named keys and a `schemaVersion` (#163).
     **Measure JATS prevalence from the XML, never through the parser** (#164);
     **bmlib is ahead of Swift — port from it** (#165).
-  - **CI on all three platforms** (#129). **No job may gain a `paths:`
+  - **CI on all three platforms** (#129). **Two scheduled jobs on master
+    were red at 2026-12-02, neither from a merge**: `bmlib drift` (weekly,
+    until the next sync triages the ledger) and the nightly live PMC Swift
+    suite, 9 nights of 12 on 30 s timeouts; it now downloads each article
+    once, with retries (watch the next nights). **No job may gain a `paths:`
     filter.** **The Qt preflight (`.github/scripts/qt_preflight.py`, QtWebEngine
     included) runs before pytest.** No test starts a settings-dialog thread.
     **`lint_delta.py`** diffs against the merge base; ruff config stays in
@@ -299,13 +293,11 @@ Open issues by family; each issue carries the detail. None blocks another.
   (desktop PDF read faults into the report; `pdf_title_check` still opens
   PDFs with `fitz`), #776–#778 (Android upload, `PdfText`), #772 (iOS
   unreadable citation reply; needs a decision).
-- **Retraction checking** follow-ups (#662, #726–#728, #730, #731 and
-  #737–#739 landed; **their rules, the unreadable-snapshot ones above all,
-  are in `doc/developer/retraction_checking.md`**: read it before touching
-  a snapshot, a stored check or a *Check again* line). Open, each issue
-  carrying what is left: Apple **#647**, **#649**, **#653**, **#654**
-  (items 3, 4); Android **#658**; **#713** (a closed iPad scene's
-  `onDisappear`, by hand); **#704** (a full disk is only logged).
+- **Retraction checking** follow-ups (the rules are in
+  `doc/developer/retraction_checking.md`). Open, each issue carrying what is
+  left: Apple **#647**, **#649**, **#653**, **#654** (items 3, 4); Android
+  **#658**; **#713** (a closed iPad scene's `onDisappear`, by hand);
+  **#704** (a full disk is only logged).
   Rules that bind: **a failed stored read asks every paper afresh and stores
   nothing** (#720, all three); **a failed check for a paper with no row fills
   only a row still missing** (Android's `insertIfAbsent`, the desktop's

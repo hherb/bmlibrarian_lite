@@ -1553,7 +1553,10 @@ class FactCheckWorkflow @Inject constructor(
             session.id,
             SearchQueryLog.forProvider(
                 SearchQueryRecord.Kind.INITIAL, config.searchProvider, pubMedQuery, europePMCQuery,
-                documentIds = outcome.documents.map { it.id }, totalHits = totalHits(outcome)
+                documentIds = outcome.documents.map { it.id }, totalHits = totalHits(outcome),
+                // The record tells the reader (#843). In memory only: a later page run
+                // after a restart joins the record that already says so
+                claimSearched = claimFallback != null
             )
         )
         outcome.pubMedPaging?.let { sessionRepository.updatePubMedPagination(session.id, it.offset, it.totalResults) }

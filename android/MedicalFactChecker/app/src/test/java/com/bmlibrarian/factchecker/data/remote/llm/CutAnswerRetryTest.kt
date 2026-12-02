@@ -695,6 +695,16 @@ class CutAnswerRetryTest {
         val unreadable = service.convertToStructuredQuery(LLMProvider.OPENAI, "k", "m", "claim")
         assertTrue("got $unreadable", unreadable.exceptionOrNull() is LLMError.ParseError)
 
+        // No concept, or none with a term: built, it would be the filters alone
+        for (empty in listOf("{\"concepts\": []}", "{\"concepts\": [{\"name\": \"aspirin\"}]}")) {
+            openAIReplies(answer(empty, "stop", 10))
+            val termless = service.convertToStructuredQuery(LLMProvider.OPENAI, "k", "m", "claim")
+            assertTrue("$empty got $termless", termless.exceptionOrNull() is LLMError.ParseError)
+        }
+        // control: one term makes a query
+        openAIReplies(answer("{\"concepts\": [{\"name\": \"aspirin\", \"keywords\": [\"aspirin\"]}]}", "stop", 10))
+        assertTrue(service.convertToStructuredQuery(LLMProvider.OPENAI, "k", "m", "claim").isSuccess)
+
         openAIReplies(*(0..3).map { answer("{\"concepts\": [", "length", Constants.LLM_QUERY_MAX_TOKENS shl it) }.toTypedArray())
         val cut = service.convertToStructuredQuery(LLMProvider.OPENAI, "k", "m", "claim")
         assertTrue("got $cut", cut.exceptionOrNull() is LLMError.TruncatedResponseError)

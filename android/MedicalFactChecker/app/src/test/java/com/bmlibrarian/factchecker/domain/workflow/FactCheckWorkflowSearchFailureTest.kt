@@ -47,6 +47,7 @@ import com.bmlibrarian.factchecker.domain.model.RetrievalShortfall
 import com.bmlibrarian.factchecker.domain.model.SearchConcept
 import com.bmlibrarian.factchecker.domain.model.SearchFailureReporting
 import com.bmlibrarian.factchecker.domain.model.SearchProvider
+import com.bmlibrarian.factchecker.domain.model.SearchQueryLog
 import com.bmlibrarian.factchecker.domain.model.ShortfallQuery
 import com.bmlibrarian.factchecker.domain.model.StructuredQuery
 import com.bmlibrarian.factchecker.domain.model.WorkflowStep
@@ -713,6 +714,33 @@ class FactCheckWorkflowSearchFailureTest {
             Result.failure(LLMError.NetworkError("unreachable"))
         workflow.resumeSession(OTHER_SESSION_ID, config(SearchProvider.PUBMED))
         coVerify(exactly = 2) { sessionRepository.updateQuery(OTHER_SESSION_ID, any()) }
+    }
+
+    @Test
+    fun `a claim searched in its own words is recorded as that, for the reader to be told (#843)`() = runTest {
+        holdSession(SearchProvider.PUBMED)
+        val other = stored.copy(id = OTHER_SESSION_ID, workflowStep = WorkflowStep.CONVERTING_QUERY, pubmedQuery = null)
+        coEvery { sessionRepository.getSession(OTHER_SESSION_ID) } returns other
+        coEvery { documentRepository.getDocumentCount(any()) } returns 0
+        coEvery { pubMedApi.search(any(), any(), any(), any(), any(), any(), any(), any()) } returns
+            Response.success(ESearchResponse(ESearchResult(count = "0", idList = emptyList())))
+
+        // control: the model's own query is recorded as any other
+        coEvery { llmService.convertToStructuredQuery(any(), any(), any(), any(), any()) } returns Result.success(ALTERNATIVE_QUERY)
+        workflow.resumeSession(OTHER_SESSION_ID, config(SearchProvider.PUBMED))
+        coVerify(exactly = 1) {
+            sessionRepository.updateSearchQueries(OTHER_SESSION_ID, match { SearchQueryLog.decode(it)?.single()?.claimSearched == false })
+        }
+
+        coEvery { llmService.convertToStructuredQuery(any(), any(), any(), any(), any()) } returns
+            Result.failure(LLMError.ParseError("unparsed", "{\"concepts\":"))
+        workflow.resumeSession(OTHER_SESSION_ID, config(SearchProvider.PUBMED))
+        coVerify(exactly = 1) {
+            sessionRepository.updateSearchQueries(
+                OTHER_SESSION_ID,
+                match { SearchQueryLog.decode(it)?.let(SearchQueryLog::claimSearchedNotice) == SearchQueryLog.CLAIM_SEARCHED_TEXT }
+            )
+        }
     }
 
     @Test

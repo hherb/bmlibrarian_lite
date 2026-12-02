@@ -103,6 +103,9 @@ struct FactCheckView: View {
                         if let warning = workflow.incompleteSearchWarning {
                             IncompleteSearchNotice(text: warning)
                         }
+                        if let notice = workflow.claimSearchedNotice {
+                            IncompleteSearchNotice(text: notice)
+                        }
                         if let notice = workflow.smartSearchNotice {
                             IncompleteSearchNotice(text: notice)
                         }
@@ -496,7 +499,9 @@ struct ProgressSection: View {
             // unfolded, every query run so far with what each found
             if let session = workflow.session, !session.searchQueries().isEmpty {
                 DisclosureGroup(queryLabel(session), isExpanded: $isQueryExpanded) {
-                    SearchQueriesView(session: session, alwaysExpanded: true, showsHeader: false)
+                    SearchQueriesView(
+                        session: session, alwaysExpanded: true, showsHeader: false, showsClaimNotice: false
+                    )
                 }
                 .font(.caption)
                 .fontWeight(.medium)

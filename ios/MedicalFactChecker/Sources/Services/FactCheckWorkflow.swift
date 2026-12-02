@@ -279,6 +279,14 @@ final class FactCheckWorkflow {
     /// between PubMed and Europe PMC syntax.
     private var structuredQuery: StructuredQuery?
 
+    /// Whether the claim is searched in its own words, because the model gave
+    /// no usable query (#843). The query's record carries it to the reader
+    /// (``initialQueryRecord(_:provider:documentIDs:totalHits:)``).
+    ///
+    /// In memory only, like ``structuredQuery``: a later page run after a
+    /// restart joins the record that already says so.
+    private(set) var claimSearched = false
+
     // MARK: - Callbacks
 
     var onProgress: ((WorkflowStep, String) -> Void)?
@@ -968,13 +976,8 @@ final class FactCheckWorkflow {
         if let lastPage, let lastProvider {
             // What the re-walk found counts for the query it re-walked
             session.recordSearchQuery(
-                SearchQueryRecord(
-                    kind: .initial,
-                    provider: lastProvider.rawValue,
-                    query: queryString,
-                    europePMCQuery: FactCheckSession.europePMCForm(of: queryString, provider: lastProvider),
-                    documentIDs: addedIDs,
-                    totalHits: lastPage.totalCount
+                initialQueryRecord(
+                    queryString, provider: lastProvider, documentIDs: addedIDs, totalHits: lastPage.totalCount
                 )
             )
         }
@@ -2582,8 +2585,10 @@ final class FactCheckWorkflow {
             response = ""
         }
 
-        // Parse the structured query from LLM response
-        if var parsed = StructuredQuery.parse(from: response) {
+        // Parse the structured query from LLM response. One with no search
+        // term is no query: built, it would be the filters alone
+        claimSearched = false
+        if var parsed = StructuredQuery.parse(from: response), !parsed.isEmpty {
             // Apply user's preprint preference before building query
             let includePreprints = currentSearchOptions?.includePreprints ?? false
             parsed.excludePreprints = !includePreprints
@@ -2595,17 +2600,24 @@ final class FactCheckWorkflow {
             let appProvider = currentSearchOptions?.provider ?? .pubmed
             let query = BioMedLitAdapters.buildQuery(from: parsed, for: appProvider)
             session.pubmedQuery = query
-        } else {
+        } else if let query = buildQueryFromJSON(response) {
             // Fallback to legacy parsing for backwards compatibility
-            let query = buildQueryFromJSON(response, claim: session.claim)
             session.pubmedQuery = query
+        } else {
+            // No usable query: the claim's own words are searched, and the
+            // query's record tells the reader so (#843)
+            logger.warning("The query answer held no usable query; searching the claim itself")
+            claimSearched = true
+            session.pubmedQuery = "\(session.claim) AND hasabstract \(PubMedFilters.clinicalPublicationFilter)"
         }
 
         try? modelContext.save()
     }
 
     /// Build a PubMed query string from JSON response.
-    private func buildQueryFromJSON(_ response: String, claim: String) -> String {
+    ///
+    /// - Returns: The query, or `nil` when the response holds no search term.
+    private func buildQueryFromJSON(_ response: String) -> String? {
         // Try to parse JSON
         guard let data = response.data(using: .utf8),
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -2619,8 +2631,7 @@ final class FactCheckWorkflow {
                !concepts.isEmpty {
                 return buildQueryFromConcepts(concepts)
             }
-            // Final fallback: use claim as simple search
-            return "\(claim) AND hasabstract \(PubMedFilters.clinicalPublicationFilter)"
+            return nil
         }
 
         return buildQueryFromConcepts(concepts)
@@ -2649,7 +2660,9 @@ final class FactCheckWorkflow {
     }
 
     /// Build query string from parsed concepts.
-    private func buildQueryFromConcepts(_ concepts: [[String: Any]]) -> String {
+    ///
+    /// - Returns: The query, or `nil` when no concept holds a search term.
+    private func buildQueryFromConcepts(_ concepts: [[String: Any]]) -> String? {
         var conceptClauses: [String] = []
 
         for concept in concepts {
@@ -2676,7 +2689,7 @@ final class FactCheckWorkflow {
         }
 
         guard !conceptClauses.isEmpty else {
-            return "AND hasabstract \(PubMedFilters.clinicalPublicationFilter)"
+            return nil
         }
 
         // Join concepts with AND, add filters
@@ -2760,13 +2773,8 @@ final class FactCheckWorkflow {
         }
 
         session.recordSearchQuery(
-            SearchQueryRecord(
-                kind: .initial,
-                provider: options.provider.rawValue,
-                query: queryString,
-                europePMCQuery: FactCheckSession.europePMCForm(of: queryString, provider: options.provider),
-                documentIDs: addedIDs,
-                totalHits: result.totalCount
+            initialQueryRecord(
+                queryString, provider: options.provider, documentIDs: addedIDs, totalHits: result.totalCount
             )
         )
         session.documentsFound += newArticles.count
@@ -3691,6 +3699,11 @@ final class FactCheckWorkflow {
         }
     }
 
+    /// What the reader is told when this session searched the claim in its
+    /// own words; `nil` otherwise (``SearchQueryLog/claimSearchedNotice(for:)``).
+    var claimSearchedNotice: String? {
+        session.flatMap { SearchQueryLog.claimSearchedNotice(for: $0.searchQueries()) }
+    }
 
     /// The error as the user is told about it.
     ///
@@ -4094,6 +4107,32 @@ final class FactCheckWorkflow {
         // Score the new documents
         try await scoreNewDocuments(newArticles.map { $0.pmid })
         return true
+    }
+
+    /// The record of the initial query just run, marked when it is the
+    /// claim's own words (``claimSearched``). Internal so a test can drive it.
+    ///
+    /// - Parameters:
+    ///   - query: The query as sent.
+    ///   - provider: The provider(s) it was sent to.
+    ///   - documentIDs: The documents it added to the session.
+    ///   - totalHits: The matches the source(s) reported.
+    /// - Returns: The record, for ``FactCheckSession/recordSearchQuery(_:)``.
+    func initialQueryRecord(
+        _ query: String,
+        provider: SearchProvider,
+        documentIDs: [String],
+        totalHits: Int
+    ) -> SearchQueryRecord {
+        SearchQueryRecord(
+            kind: .initial,
+            provider: provider.rawValue,
+            query: query,
+            europePMCQuery: FactCheckSession.europePMCForm(of: query, provider: provider),
+            documentIDs: documentIDs,
+            totalHits: totalHits,
+            claimSearched: claimSearched ? true : nil
+        )
     }
 
     /// The record of an alternative query just run.

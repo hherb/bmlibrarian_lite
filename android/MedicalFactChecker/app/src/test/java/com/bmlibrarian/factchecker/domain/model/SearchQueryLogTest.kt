@@ -19,6 +19,7 @@
 package com.bmlibrarian.factchecker.domain.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 import java.text.NumberFormat
@@ -38,6 +39,35 @@ class SearchQueryLogTest {
         ids: List<String>?,
         hits: Int? = null
     ) = SearchQueryRecord(kind, provider, query, documentIds = ids, totalHits = hits)
+
+    @Test
+    fun `a query that is not the claim is stored as before, and nothing is told`() {
+        val log = listOf(record(SearchQueryRecord.Kind.INITIAL, "aspirin[tiab]", ids = listOf("a")))
+        val stored = SearchQueryLog.encode(log)!!
+
+        // an older build's log has no such key
+        assertFalse(stored, stored.contains("claim_searched"))
+        assertEquals(log, SearchQueryLog.decode(stored))
+        assertNull(SearchQueryLog.claimSearchedNotice(log))
+    }
+
+    @Test
+    fun `the claim searched in its own words is told, and a later page keeps it (#843)`() {
+        val first = record(SearchQueryRecord.Kind.INITIAL, "Aspirin prevents stroke AND hasabstract", ids = listOf("a"))
+            .copy(claimSearched = true)
+        // A later page, run by a workflow that no longer knows (the app was restarted)
+        val later = record(SearchQueryRecord.Kind.INITIAL, "Aspirin prevents stroke AND hasabstract", ids = listOf("b"))
+
+        val read = SearchQueryLog.decode(SearchQueryLog.encode(SearchQueryLog.recording(later, listOf(first))))!!
+
+        assertEquals(listOf("a", "b"), read.single().documentIds)
+        assertEquals(
+            "The model gave no usable search query, so the claim was searched in its own words. " +
+                "Such a search often finds fewer studies. Another model, chosen in Settings, " +
+                "may write a usable query.",
+            SearchQueryLog.claimSearchedNotice(read)
+        )
+    }
 
     @Test
     fun `a later page of a query adds to it, each document once`() {

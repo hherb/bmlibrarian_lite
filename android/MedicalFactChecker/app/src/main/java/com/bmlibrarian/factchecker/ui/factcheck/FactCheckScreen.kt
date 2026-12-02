@@ -70,6 +70,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.bmlibrarian.factchecker.data.local.entity.DocumentEntity
 import com.bmlibrarian.factchecker.data.remote.fulltext.FullTextUpload
 import com.bmlibrarian.factchecker.util.Constants
+import com.bmlibrarian.factchecker.domain.model.SearchQueryLog
 import com.bmlibrarian.factchecker.domain.workflow.WorkflowState
 import com.bmlibrarian.factchecker.ui.factcheck.components.ClaimInput
 import com.bmlibrarian.factchecker.ui.common.IncompleteSearchCard
@@ -196,6 +197,13 @@ fun FactCheckScreen(
             uiState.incompleteSearchWarning?.let { warning ->
                 item(key = "incomplete_search") {
                     IncompleteSearchCard(text = warning)
+                }
+            }
+
+            // The claim searched in its own words, since the model gave no usable query (#843)
+            SearchQueryLog.claimSearchedNotice(uiState.searchQueryRows.map { it.record })?.let { notice ->
+                item(key = "claim_searched_notice") {
+                    IncompleteSearchCard(text = notice)
                 }
             }
 
