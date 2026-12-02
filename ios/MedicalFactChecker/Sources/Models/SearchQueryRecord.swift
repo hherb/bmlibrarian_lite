@@ -60,8 +60,9 @@ struct SearchQueryRecord: Codable, Equatable, Sendable {
     /// `true` when the query is the claim's own words, searched because the
     /// model gave no usable query (#843).
     ///
-    /// `nil` for every other query, so it is absent from their stored form: a
-    /// log saved before this was recorded reads as it did.
+    /// `nil` for every other query, so it is not written for them: an
+    /// unmarked log is stored exactly as before, and one without the key
+    /// reads as unmarked.
     var claimSearched: Bool? = nil
 
     /// The provider the query was asked of.

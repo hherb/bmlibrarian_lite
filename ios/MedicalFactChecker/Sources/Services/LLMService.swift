@@ -926,6 +926,15 @@ enum LLMError: LocalizedError {
         return false
     }
 
+    /// Whether this is a cut answer whose retry with a larger limit failed as
+    /// a request (an outage, a timeout): the model's last word was not heard,
+    /// so it says nothing final about the model (#842, #843). Only a failed
+    /// retry fills `after`.
+    var retryFailed: Bool {
+        if case .cut(_, _, _, _, let after) = self { return !after.isEmpty }
+        return false
+    }
+
     var errorDescription: String? {
         switch self {
         case .invalidConfiguration(let reason):

@@ -46,7 +46,8 @@ import java.text.NumberFormat
  *   page's; null when not known
  * @property claimSearched True when the query is the claim's own words,
  *   searched because the model gave no usable query (#843). False is not
- *   stored, so a log saved before this was recorded reads as it did.
+ *   written, so an unmarked log is stored exactly as before; one without
+ *   the key reads as false.
  */
 @Serializable
 data class SearchQueryRecord(

@@ -27,11 +27,21 @@ private final class AlwaysCutProtocol: URLProtocol {
     /// The answer every request gets whole (`stop`), or `nil` for a cut one.
     nonisolated(unsafe) static var wholeAnswer: String?
 
+    /// The HTTP status every request after the first fails with, or `nil`.
+    nonisolated(unsafe) static var retryStatus: Int?
+
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
 
     override func startLoading() {
         Self.requests += 1
+        if Self.requests > 1, let status = Self.retryStatus {
+            let failed = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!
+            client?.urlProtocol(self, didReceive: failed, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: Data("{}".utf8))
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
         let whole = Self.wholeAnswer
         let answer: [String: Any] = [
             "choices": [[
@@ -66,6 +76,7 @@ final class CutAnswerWorkflowTests: XCTestCase {
         context = ModelContext(container)
         AlwaysCutProtocol.requests = 0
         AlwaysCutProtocol.wholeAnswer = nil
+        AlwaysCutProtocol.retryStatus = nil
     }
 
     override func tearDown() async throws {
@@ -101,14 +112,34 @@ final class CutAnswerWorkflowTests: XCTestCase {
         )
     }
 
+    func testACutAnswerWhoseRetryFailedFailsTheStep() async throws {
+        // The provider was not reached: nothing is known of the model's query,
+        // so the reader is not told it wrote none (#843)
+        AlwaysCutProtocol.retryStatus = 503
+        let session = FactCheckSession(claim: "Aspirin prevents stroke")
+        let workflow = workflow(for: session)
+
+        do {
+            try await workflow.convertClaimToQuery()
+            XCTFail("a failed retry must fail the step")
+        } catch let error as LLMError {
+            XCTAssertTrue(error.retryFailed, "\(error)")
+        }
+
+        XCTAssertEqual(AlwaysCutProtocol.requests, 2, "the retry is one request")
+        XCTAssertNil(session.pubmedQuery)
+        XCTAssertFalse(workflow.claimSearched)
+    }
+
     func testTheReaderIsToldTheClaimWasSearchedInItsOwnWords() async throws {
         let session = FactCheckSession(claim: "Aspirin prevents stroke")
         let workflow = workflow(for: session)
 
-        // control: a query run before any answer was found unusable names nothing
-        session.recordSearchQuery(
-            workflow.initialQueryRecord("aspirin[tiab]", provider: .pubmed, documentIDs: [], totalHits: 0)
-        )
+        // control: a query run before any answer was found unusable names
+        // nothing, and is stored as before
+        let unmarked = workflow.initialQueryRecord("aspirin[tiab]", provider: .pubmed, documentIDs: [], totalHits: 0)
+        XCTAssertFalse(String(decoding: try JSONEncoder().encode(unmarked), as: UTF8.self).contains("claimSearched"))
+        session.recordSearchQuery(unmarked)
         XCTAssertNil(workflow.claimSearchedNotice)
 
         try await workflow.convertClaimToQuery()
@@ -143,6 +174,45 @@ final class CutAnswerWorkflowTests: XCTestCase {
             XCTAssertEqual(session.pubmedQuery, claimItself, empty)
             XCTAssertTrue(workflow.claimSearched, empty)
         }
+    }
+
+    func testAConversionAgainSearchesWhatItsOwnAnswerGave() async throws {
+        let claimItself = "Aspirin prevents stroke AND hasabstract \(PubMedFilters.clinicalPublicationFilter)"
+        let session = FactCheckSession(claim: "Aspirin prevents stroke")
+        let workflow = workflow(for: session)
+        let options = SearchOptions(provider: .pubmed)
+
+        AlwaysCutProtocol.wholeAnswer = #"{"concepts": [{"name": "aspirin", "keywords": ["aspirin"]}]}"#
+        try await workflow.convertClaimToQuery()
+        XCTAssertEqual(try workflow.initialSearchQuery(for: options).contains("aspirin"), true)
+
+        // An unusable answer next: the search runs the claim, not the earlier query
+        AlwaysCutProtocol.wholeAnswer = #"{"concepts": []}"#
+        try await workflow.convertClaimToQuery()
+        XCTAssertTrue(workflow.claimSearched)
+        XCTAssertEqual(try workflow.initialSearchQuery(for: options), claimItself)
+
+        // And a usable answer after the fallback is no longer marked
+        AlwaysCutProtocol.wholeAnswer = #"{"concepts": [{"name": "aspirin", "keywords": ["aspirin"]}]}"#
+        try await workflow.convertClaimToQuery()
+        XCTAssertFalse(workflow.claimSearched)
+        XCTAssertNotEqual(try workflow.initialSearchQuery(for: options), claimItself)
+    }
+
+    func testALegacyAnswerWithATermIsTheQuery() async throws {
+        // No concept name, so the structured parser refuses it and the legacy
+        // reader builds the query
+        AlwaysCutProtocol.wholeAnswer = #"{"concepts": [{"keywords": ["aspirin"]}]}"#
+        let session = FactCheckSession(claim: "Aspirin prevents stroke")
+        let workflow = workflow(for: session)
+
+        try await workflow.convertClaimToQuery()
+
+        XCTAssertFalse(workflow.claimSearched)
+        XCTAssertEqual(
+            session.pubmedQuery,
+            "(aspirin[tiab]) AND hasabstract \(PubMedFilters.clinicalPublicationFilter)"
+        )
     }
 
     func testAnAlternativeQueryAnswerStillCutSaysSoAndMarksSmartSearchTried() async {

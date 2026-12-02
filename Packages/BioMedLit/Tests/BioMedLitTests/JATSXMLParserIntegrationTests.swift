@@ -84,6 +84,9 @@ final class JATSXMLParserIntegrationTests: XCTestCase {
         let baseURL = BioMedLitConstants.europePMCBaseURL
         let normalizedId = pmcId.hasPrefix("PMC") ? pmcId : "PMC\(pmcId)"
         if let held = Self.downloaded[normalizedId] {
+            if case .failure(let error) = held {
+                XCTFail("No full-text XML for \(pmcId): its download failed earlier in this run — \(error)")
+            }
             return try held.get()
         }
         guard let url = URL(string: "\(baseURL)/\(normalizedId)/fullTextXML") else {

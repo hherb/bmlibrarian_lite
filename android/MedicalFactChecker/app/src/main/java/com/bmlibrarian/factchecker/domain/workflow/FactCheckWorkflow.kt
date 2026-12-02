@@ -1466,7 +1466,10 @@ class FactCheckWorkflow @Inject constructor(
         recordUsage("query_conversion", tokens)
 
         val error = result.exceptionOrNull()
-        if (error is LLMError.ParseError || error is LLMError.TruncatedResponseError) {
+        // A cut answer whose retry failed is an unreachable provider, not an
+        // unusable answer: it fails the step as the same failure would on the
+        // first request, rather than tell the reader the model wrote no query (#843)
+        if (error is LLMError.ParseError || (error is LLMError.TruncatedResponseError && !error.retryFailed)) {
             // No part of an unusable answer is searched (#831)
             Log.w(TAG, "The query answer could not be used (${error::class.simpleName}); searching the claim itself")
             structuredQuery = null

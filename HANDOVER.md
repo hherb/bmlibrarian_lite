@@ -187,7 +187,10 @@ have landed):
   (`SearchQueryLog.claimSearchedNotice`), so history and the iOS PDF show it;
   Android lists queries on the fact-check screen only. **An answer with no
   search term is unusable too**, as on the desktop: built, it was the
-  abstract filter alone. Open: a failed retry reads as a final cut (#842).
+  abstract filter alone. A cut answer whose retry failed fails the
+  conversion instead (`retryFailed` on both apps' cut error), so an outage is
+  not told as a missing query. Open: the other stages still read a failed
+  retry as a final cut (#842).
   Smart search runs none of a cut answer's queries and
   marks itself tried (iOS `SmartSearchError.cutOff`, Android
   `SmartSearchOutcome.CutOff`). **OpenAI is sent `max_completion_tokens`** on
@@ -261,7 +264,7 @@ have landed):
   - **CI on all three platforms** (#129). **Two scheduled jobs on master
     were red at 2026-12-02, neither from a merge**: `bmlib drift` (weekly,
     until the next sync triages the ledger) and the nightly live PMC Swift
-    suite, 9 nights of 12 on 30 s timeouts; it now downloads each article
+    suite, 10 nights of 12 (8 on 30 s timeouts, 2 on HTTP 500s); it now downloads each article
     once, with retries (watch the next nights). **No job may gain a `paths:`
     filter.** **The Qt preflight (`.github/scripts/qt_preflight.py`, QtWebEngine
     included) runs before pytest.** No test starts a settings-dialog thread.

@@ -2577,7 +2577,9 @@ final class FactCheckWorkflow {
             )
             recordUsage(usage, operationType: "query_conversion")
             response = answer
-        } catch let error as LLMError where error.isCut {
+        } catch let error as LLMError where error.isCut && !error.retryFailed {
+            // (A failed retry is an unreachable provider, not an unusable
+            // answer: it fails the step as on the first request, #843)
             // No part of a cut answer is used (#831): the claim's own words are
             // searched, as for an unreadable answer (the desktop's #827).
             // Its tokens go unrecorded, as other failed replies' do (#834)
@@ -2586,8 +2588,10 @@ final class FactCheckWorkflow {
         }
 
         // Parse the structured query from LLM response. One with no search
-        // term is no query: built, it would be the filters alone
+        // term is no query: built, it would be the filters alone. An earlier
+        // answer's query is dropped, so the search runs what this one gave
         claimSearched = false
+        structuredQuery = nil
         if var parsed = StructuredQuery.parse(from: response), !parsed.isEmpty {
             // Apply user's preprint preference before building query
             let includePreprints = currentSearchOptions?.includePreprints ?? false
@@ -2616,7 +2620,8 @@ final class FactCheckWorkflow {
 
     /// Build a PubMed query string from JSON response.
     ///
-    /// - Returns: The query, or `nil` when the response holds no search term.
+    /// - Returns: The query, or `nil` when the response cannot be read or
+    ///   holds no search term.
     private func buildQueryFromJSON(_ response: String) -> String? {
         // Try to parse JSON
         guard let data = response.data(using: .utf8),
@@ -2697,6 +2702,26 @@ final class FactCheckWorkflow {
         return "\(baseQuery) AND hasabstract \(PubMedFilters.clinicalPublicationFilter)"
     }
 
+    /// The query the search sends: the structured query built for the
+    /// options' provider, or the session's stored query when there is none
+    /// (a resumed session, or the claim searched in its own words).
+    ///
+    /// - Parameter options: The search's options (provider, preprints).
+    /// - Returns: The query string.
+    /// - Throws: ``SearchError/invalidConfiguration(_:)`` when there is no query.
+    func initialSearchQuery(for options: SearchOptions) throws -> String {
+        if var structuredQuery = self.structuredQuery {
+            // Apply user's preprint preference from search options
+            structuredQuery.excludePreprints = !options.includePreprints
+            // Build provider-specific query from structured query using type-safe wrapper
+            return BioMedLitAdapters.buildQuery(from: structuredQuery, for: options.provider)
+        }
+        guard let storedQuery = session?.pubmedQuery else {
+            throw SearchError.invalidConfiguration("No query available for search")
+        }
+        return storedQuery
+    }
+
     private func searchPubMed() async throws {
         guard let session = session else { return }
 
@@ -2717,19 +2742,7 @@ final class FactCheckWorkflow {
         options.batchNumber = batchNumber
         options.continuation = searchContinuation(for: session, provider: provider)
 
-        // Build query string from stored structured query or fallback to session query
-        let queryString: String
-        if var structuredQuery = self.structuredQuery {
-            // Apply user's preprint preference from search options
-            structuredQuery.excludePreprints = !options.includePreprints
-            // Build provider-specific query from structured query using type-safe wrapper
-            queryString = BioMedLitAdapters.buildQuery(from: structuredQuery, for: options.provider)
-        } else if let storedQuery = session.pubmedQuery {
-            // Fallback for resumed sessions without structured query
-            queryString = storedQuery
-        } else {
-            throw SearchError.invalidConfiguration("No query available for search")
-        }
+        let queryString = try initialSearchQuery(for: options)
 
         // Use unified search service
         let result = try await SearchServiceFactory.search(

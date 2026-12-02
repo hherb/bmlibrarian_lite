@@ -192,6 +192,7 @@ class CutAnswerRetryTest {
         )
         assertFalse("never the provider's body", error.message.contains("sk-secret"))
         assertFalse(LLMError.isRetryable(error))
+        assertTrue("the retry's failure is said, not only quoted (#843)", error.retryFailed)
     }
 
     @Test

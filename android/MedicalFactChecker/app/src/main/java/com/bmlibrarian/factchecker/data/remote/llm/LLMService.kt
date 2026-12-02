@@ -136,7 +136,9 @@ class LLMService @Inject constructor(
                 }
                 val failure = failureName(e)
                 Log.w(TAG, "Asking $model again with $raised failed ($failure)")
-                return Result.failure(cutError(model, limit, answer, "; asking again with $raised tokens failed ($failure)"))
+                return Result.failure(
+                    cutError(model, limit, answer, "; asking again with $raised tokens failed ($failure)").copy(retryFailed = true)
+                )
             }
             val retry = retried.getOrThrow()
             inputTokens += retry.inputTokens
