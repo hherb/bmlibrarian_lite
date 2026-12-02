@@ -65,9 +65,27 @@ final class JATSXMLParserIntegrationTests: XCTestCase {
 
     // MARK: - Helper
 
+    /// What asking for each article's XML came to, by PMC ID: the XML, or why
+    /// there is none. XCTest runs a class's cases one at a time, so nothing
+    /// else writes it meanwhile.
+    nonisolated(unsafe) private static var downloaded: [String: Result<Data, Error>] = [:]
+
+    /// An article's full-text XML, asked for once for the whole run.
+    ///
+    /// Seventeen cases read the same three articles. Europe PMC takes up to
+    /// half a minute for each and throttles a client that asks in quick
+    /// succession for about a minute (#341), so asking afresh for every case
+    /// made the nightly job report the service's pace as a failure on most
+    /// nights. A download that fails (a timeout, a 503) is asked again with
+    /// the backoff that outlasts that minute. One that still fails is kept
+    /// too, so the article's other cases fail at once instead of each waiting
+    /// the retries out again, past the job's time limit.
     private func downloadXML(pmcId: String) async throws -> Data {
         let baseURL = BioMedLitConstants.europePMCBaseURL
         let normalizedId = pmcId.hasPrefix("PMC") ? pmcId : "PMC\(pmcId)"
+        if let held = Self.downloaded[normalizedId] {
+            return try held.get()
+        }
         guard let url = URL(string: "\(baseURL)/\(normalizedId)/fullTextXML") else {
             XCTFail("Invalid URL for PMC ID: \(pmcId)")
             throw URLError(.badURL)
@@ -75,19 +93,33 @@ final class JATSXMLParserIntegrationTests: XCTestCase {
 
         var request = URLRequest(url: url)
         request.setValue("application/xml", forHTTPHeaderField: "Accept")
-        request.timeoutInterval = 30
+        request.timeoutInterval = Self.downloadTimeout
 
-        let (data, response) = try await URLSession.shared.data(for: request)
-
-        guard let httpResponse = response as? HTTPURLResponse,
-              httpResponse.statusCode == 200 else {
-            let status = (response as? HTTPURLResponse)?.statusCode ?? -1
-            XCTFail("HTTP \(status) for \(pmcId)")
-            throw URLError(.badServerResponse)
+        let outcome: Result<Data, Error>
+        do {
+            outcome = .success(try await RetryHelper.retry(config: .serverError) { [request] in
+                let (data, response) = try await URLSession.shared.data(for: request)
+                let status = (response as? HTTPURLResponse)?.statusCode
+                guard status == 200 else {
+                    throw UnexpectedStatus(status: status)
+                }
+                return data
+            })
+        } catch {
+            XCTFail("No full-text XML for \(pmcId) — \(error)")
+            outcome = .failure(error)
         }
-
-        return data
+        Self.downloaded[normalizedId] = outcome
+        return try outcome.get()
     }
+
+    /// A download answered with a status other than 200; its description names the status.
+    private struct UnexpectedStatus: Error {
+        let status: Int?
+    }
+
+    /// Seconds one download may take: Europe PMC was measured at 26 s for an article.
+    private static let downloadTimeout: TimeInterval = 60
 
     // MARK: - Download Tests
 
