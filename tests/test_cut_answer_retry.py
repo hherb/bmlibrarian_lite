@@ -224,6 +224,7 @@ class TestTheAgentAsksAgain:
             getattr(agent_on(client), method)(MESSAGES)
         assert raised.value.content == "x"
         assert raised.value.__cause__ is down
+        assert raised.value.retry_failure is down
         message = str(raised.value)
         assert f"asking again with {2 * LIMIT} tokens failed (ConnectionError: down" in message
         assert message.endswith("The answer as cut:\n\nx")
@@ -304,6 +305,77 @@ class TestTheAgentAsksAgain:
 
         with pytest.raises(ConnectionError):
             agent._expand_query("Q?")
+
+    def test_a_cut_answers_failed_retry_fails_the_expansion(self) -> None:
+        """An outage on the retry surfaces as one on the first request does (#842)."""
+        from bmlibrarian_lite.agents.interrogation_agent import LiteInterrogationAgent
+
+        agent = LiteInterrogationAgent.__new__(LiteInterrogationAgent)
+        agent.config = LiteConfig()
+        agent._llm_client = Client(cut("x", 2048, 2048), ConnectionError("down"))  # type: ignore[assignment]
+
+        with pytest.raises(TruncatedResponseError) as raised:
+            agent._expand_query("Q?")
+        assert isinstance(raised.value.retry_failure, ConnectionError)
+
+    def test_a_still_cut_expansion_searches_the_question(self) -> None:
+        """Control: a final cut is no query, and the question is searched alone."""
+        from bmlibrarian_lite.agents.interrogation_agent import LiteInterrogationAgent
+
+        agent = LiteInterrogationAgent.__new__(LiteInterrogationAgent)
+        agent.config = LiteConfig()
+        agent._llm_client = Client(  # type: ignore[assignment]
+            *(cut("x", 2048 * 2**n, 2048 * 2**n) for n in range(4))
+        )
+
+        assert agent._expand_query("Q?") == ["Q?"]
+
+
+class TestAFailedRetryIsItsFailure:
+    """A failed retry is classified by its cause, never as a cut answer (#842)."""
+
+    @pytest.mark.parametrize(("failure", "code"), [
+        (ConnectionError("down"), EvaluationErrorCode.API_CONNECTION_ERROR),
+        (TimeoutError("slow"), EvaluationErrorCode.API_TIMEOUT),
+    ])
+    def test_classified_by_the_retrys_failure(self, failure: Exception, code: EvaluationErrorCode) -> None:
+        """Retryable, with the outage's advice."""
+        from bmlibrarian_lite.utils import classify_analysis_exception, classify_llm_exception
+
+        error = TruncatedResponseError("limit", retry_failure=failure)
+        assert classify_llm_exception(error) == code
+        assert classify_analysis_exception(error) == code
+        assert code.is_retryable
+
+    def test_a_spent_retry_wrapper_is_unwrapped(self) -> None:
+        """``llm_retry``'s wrapper names what its retries were spent on."""
+        from bmlibrarian_lite.exceptions import RetryExhaustedError
+        from bmlibrarian_lite.utils import classify_llm_exception
+
+        spent = RetryExhaustedError("spent", attempts=3, last_error=ConnectionError("down"))
+        error = TruncatedResponseError("limit", retry_failure=spent)
+        assert classify_llm_exception(error) == EvaluationErrorCode.API_CONNECTION_ERROR
+
+    def test_a_final_cut_stays_too_large(self) -> None:
+        """Control: no retry failed."""
+        from bmlibrarian_lite.utils import classify_llm_exception
+
+        assert classify_llm_exception(TruncatedResponseError("limit")) == EvaluationErrorCode.RESPONSE_TOO_LARGE
+
+    def test_a_scored_document_is_retryable(self, recorded: list[CutAnswer]) -> None:
+        """The scorer stores the outage's code, so a later run asks it again."""
+        from bmlibrarian_lite.agents.scoring_agent import LiteScoringAgent
+        from tests.test_benchmark_failures import QUESTION, make_document
+
+        client = Client(cut("x", LIMIT, LIMIT), ConnectionError("down"))
+        config = LiteConfig._from_dict({"models": {"tasks": {"default": {
+            "provider": "anthropic", "model": "test-model", "max_tokens": LIMIT,
+        }}}})
+        agent = LiteScoringAgent(config=config, llm_client=client)  # type: ignore[arg-type]
+
+        scored = agent.score_document(QUESTION, make_document("1"))
+        assert scored.score == EvaluationErrorCode.API_CONNECTION_ERROR.value
+        assert client.limits == [LIMIT, 2 * LIMIT]
 
 
 class TestOllama:

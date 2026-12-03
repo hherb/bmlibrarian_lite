@@ -344,18 +344,26 @@ class TruncatedResponseError(LLMError):
         content: What the model wrote before the limit. It points at why it
             ran so long (a looping model, a prompt inviting a long answer,
             thinking that never ends); no part of it is read as the answer.
+        retry_failure: Why asking again with a larger limit failed (a
+            timeout, an outage), or ``None`` when the answer is the last one.
+            A failed retry says nothing about the answer's length: callers
+            read it as that failure, never as a final cut (#842).
     """
 
-    def __init__(self, message: str, content: str = "") -> None:
+    def __init__(
+        self, message: str, content: str = "", retry_failure: BaseException | None = None
+    ) -> None:
         """Initialize a cut-off answer error.
 
         Args:
             message: Error message: our own text and the model's answer,
-                never the provider's error text
+                never the provider's error text unredacted
             content: What the model wrote before the limit
+            retry_failure: Why asking again with a larger limit failed
         """
         super().__init__(message)
         self.content = content
+        self.retry_failure = retry_failure
 
 
 class OutputLimitExceededError(LLMError):

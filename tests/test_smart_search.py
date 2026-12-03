@@ -301,6 +301,19 @@ class TestAskingForThem:
         assert str(raised.value) == ANSWER_CUT_OFF_TEXT
         assert len(searcher.prompts) == 1
 
+    def test_a_cut_answers_failed_retry_is_a_failed_request(self) -> None:
+        """An outage on the retry is no long answer, so not "another model may help" (#842)."""
+        failure = ConnectionError("down")
+        searcher = Searcher([TruncatedResponseError("limit", retry_failure=failure)])
+        expected = Searcher([failure])
+
+        with pytest.raises(SmartSearchError) as raised:
+            generate_alternative_queries(searcher, "p", lambda: False)
+        with pytest.raises(SmartSearchError) as plain:
+            generate_alternative_queries(expected, "p", lambda: False)
+        assert str(raised.value) == str(plain.value)
+        assert str(raised.value).startswith(QUERY_GENERATION_FAILED_TEXT + " ")
+
     @pytest.mark.parametrize("content", [
         "", answer([("x", ["x"])]), answer([("x", ["x"])])[:-1] + ', {"conc',
         '<think>[{"concepts": [{"name": "x", "keywords": ["x"]}]}, ',

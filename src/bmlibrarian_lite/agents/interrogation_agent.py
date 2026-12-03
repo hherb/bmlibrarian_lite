@@ -200,6 +200,8 @@ class LiteInterrogationAgent(LiteBaseAgent):
             return [question] + alternatives[:3]
 
         except (TruncatedResponseError, RefusedResponseError) as e:
+            if isinstance(e, TruncatedResponseError) and e.retry_failure is not None:
+                raise  # the retry's outage fails the question, as one on the first request does (#842)
             logger.warning(f"Query expansion gave no query ({type(e).__name__}); searching the question alone")
             return [question]
 

@@ -116,6 +116,19 @@ class ParallelScoringServiceTest {
     }
 
     @Test
+    fun `a cut answer whose retry failed is judged by that failure (#842)`() {
+        fun cut(failure: Throwable) = LLMError.TruncatedResponseError(
+            "cut; asking again failed", 8192, 8192, "{", retryFailure = failure
+        )
+
+        assertTrue(ParallelScoringService.isRetryableError(cut(LLMError.NetworkError("connection reset"))))
+        assertTrue(ParallelScoringService.isRetryableError(cut(LLMError.ServerError("Server error: Service Unavailable", 503))))
+        // A refused key is no outage: asking again fails again
+        assertFalse(ParallelScoringService.isRetryableError(cut(LLMError.AuthenticationError("Invalid API key", 401))))
+        assertFalse(ParallelScoringService.isParseError(cut(LLMError.NetworkError("connection reset"))))
+    }
+
+    @Test
     fun `the retries after an unreadable reply carry the correction note`() = runTest {
         val llm = spyk(LLMService(mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true)))
         val prompts = mutableListOf<String>()

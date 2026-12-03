@@ -112,14 +112,18 @@ class ParallelScoringService @Inject constructor(
 
         /**
          * Check if an error is retryable (transient network issues). An answer
-         * still cut after its retries never is (#831), whatever its message quotes
-         * or names (a retry's timeout).
+         * still cut after its retries never is (#831), whatever its message quotes;
+         * one whose retry failed as a request is judged by that failure (#842).
          *
          * @param error The error to check.
          * @return true if this error can be retried.
          */
         fun isRetryableError(error: Throwable): Boolean {
-            if (error is LLMError.TruncatedResponseError) return false
+            if (error is LLMError.TruncatedResponseError) {
+                return error.retryFailure?.let { isRetryableError(it) } ?: false
+            }
+            // By type first: a server error's message is the provider's body, which need not name its status
+            if (error is LLMError && LLMError.isRetryable(error)) return true
             val message = error.message?.lowercase() ?: return true
             return message.contains("timeout") ||
                     message.contains("connection") ||
