@@ -102,13 +102,16 @@ struct CutAnswerRetryTests {
     /// The cut error `body` throws, or nil (recorded as an issue) when it throws none.
     private func cutError(
         _ body: () async throws -> Void
-    ) async -> (maxTokens: Int, outputTokens: Int, content: String, after: String, description: String)? {
+    ) async -> (
+        maxTokens: Int, outputTokens: Int, content: String, retried: String?, failure: Error?, description: String
+    )? {
         do {
             try await body()
             Issue.record("a cut answer was returned as an answer")
         } catch let error as LLMError {
-            if case let .cut(_, maxTokens, outputTokens, content, after) = error {
-                return (maxTokens, outputTokens, content, after, error.localizedDescription)
+            if case let .cut(_, maxTokens, outputTokens, content, retry) = error {
+                let retried = retry.map { "\($0.limit) tokens: \(LLMService.failureName($0.error))" }
+                return (maxTokens, outputTokens, content, retried, retry?.error, error.localizedDescription)
             }
             Issue.record("threw \(error), not the cut error")
         } catch {
@@ -136,7 +139,7 @@ struct CutAnswerRetryTests {
         #expect(CutStubProtocol.maxTokens == [2048, 4096, 8192, 16384], "three retries, never a fourth")
         #expect(error?.content == "d", "the last answer is quoted")
         #expect(error?.maxTokens == 16384)
-        #expect(error?.after == "")
+        #expect(error?.retried == nil)
     }
 
     @Test func anAnswerWholeOnTheThirdRetryIsReturnedWithEveryRequestsUsage() async throws {
@@ -152,8 +155,13 @@ struct CutAnswerRetryTests {
         let error = await cutError { _ = try await ask(llm) }
         #expect(CutStubProtocol.maxTokens == [2048, 4096])
         #expect(error?.content == "cut")
-        #expect(error?.after == "; asking again with 4096 tokens failed (HTTP 400)")
+        #expect(error?.retried == "4096 tokens: HTTP 400")
         #expect(error?.description.contains("sk-secret") == false, "never the provider's text")
+        // The failure itself, typed: a refused key is not an outage (#849)
+        guard case LLMError.apiError(statusCode: 400, _)? = error?.failure as? LLMError else {
+            Issue.record("the retry's failure is not kept: \(String(describing: error?.failure))")
+            return
+        }
     }
 
     @Test func aRetryThatFailsTransientlyIsTriedOnceNotBackedOff() async throws {
@@ -161,7 +169,7 @@ struct CutAnswerRetryTests {
         let llm = service([cut("cut", 2048), .init(status: 503)])
         let error = await cutError { _ = try await ask(llm) }
         #expect(CutStubProtocol.maxTokens == [2048, 4096])
-        #expect(error?.after == "; asking again with 4096 tokens failed (HTTP 503)")
+        #expect(error?.retried == "4096 tokens: HTTP 503")
     }
 
     @Test func aRefusedLimitIsAskedAgainWithinTheStatedMaximum() async throws {
@@ -189,7 +197,7 @@ struct CutAnswerRetryTests {
         let llm = service([cut("cut", 2048), .init(status: 400, message: refusal)])
         let error = await cutError { _ = try await ask(llm) }
         #expect(CutStubProtocol.maxTokens == [2048, 4096], "asking within 9000 changes nothing")
-        #expect(error?.after == "; asking again with 4096 tokens failed (HTTP 400)")
+        #expect(error?.retried == "4096 tokens: HTTP 400")
     }
 
     @Test func aStatedMaximumEqualToTheRaisedLimitIsAFailedRetry() async throws {
@@ -197,7 +205,7 @@ struct CutAnswerRetryTests {
         let llm = service([cut("cut", 2048), .init(status: 400, message: refusal)])
         let error = await cutError { _ = try await ask(llm) }
         #expect(CutStubProtocol.maxTokens == [2048, 4096], "asking within 4096 is asking the same again")
-        #expect(error?.after == "; asking again with 4096 tokens failed (HTTP 400)")
+        #expect(error?.retried == "4096 tokens: HTTP 400")
     }
 
     @Test func theRetryAsksWhatTheAnswerWasAskedWithOnlyTheLimitRaised() async throws {
@@ -296,10 +304,18 @@ struct CutAnswerRetryTests {
     }
 
     @Test func theCutErrorQuotesTheAnswerInTheDesktopsWords() {
-        let error = LLMError.cut(model: "m", maxTokens: 2048, outputTokens: 2048, content: "{\"score\":", after: "")
+        let error = LLMError.cut(model: "m", maxTokens: 2048, outputTokens: 2048, content: "{\"score\":", retryFailure: nil)
         #expect(error.localizedDescription == "The answer from m reached its token limit (2048 tokens) and is incomplete. The answer as cut:\n\n{\"score\":")
-        let unknownLimit = LLMError.cut(model: "m", maxTokens: 0, outputTokens: 700, content: "", after: "; x")
-        #expect(unknownLimit.localizedDescription == "The answer from m reached its token limit (700 tokens generated) and is incomplete; x. The answer as cut:\n\n")
+        #expect(!error.retryFailed)
+        let unknownLimit = LLMError.cut(model: "m", maxTokens: 0, outputTokens: 700, content: "", retryFailure: nil)
+        #expect(unknownLimit.localizedDescription == "The answer from m reached its token limit (700 tokens generated) and is incomplete. The answer as cut:\n\n")
+        // A failed retry leads: it is why the step failed (#849)
+        let failed = LLMError.cut(
+            model: "m", maxTokens: 2048, outputTokens: 2048, content: "{", retryFailure: (4096, LLMError.httpError(statusCode: 503))
+        )
+        #expect(failed.localizedDescription == "Asking m again with 4096 tokens failed (HTTP 503) after its answer reached its token limit (2048 tokens) and was incomplete. The answer as cut:\n\n{")
+        #expect(failed.retryFailed)
+        #expect(LLMService.failureName(LLMError.emptyResponse) == "Empty response from LLM API", "never just \"LLMError\"")
     }
 
     @Test func timeoutsGrowWithTheLimit() {

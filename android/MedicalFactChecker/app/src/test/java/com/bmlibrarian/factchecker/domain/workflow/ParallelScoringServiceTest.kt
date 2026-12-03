@@ -103,9 +103,9 @@ class ParallelScoringServiceTest {
     @Test
     fun `a cut answer is neither unreadable nor transient, whatever its quote says (#831)`() {
         val cut = LLMError.TruncatedResponseError(
-            "The answer from m reached its token limit (8192 tokens) and is incomplete; asking again with " +
-                "16384 tokens failed (SocketTimeoutException). The answer as cut:\n\n{\"json\": \"invalid score",
-            8192, 8192, "{\"json\": \"invalid score"
+            "The answer from m reached its token limit (8192 tokens) and is incomplete. The answer as cut:" +
+                "\n\n{\"json\": \"invalid score after a timeout",
+            8192, 8192, "{\"json\": \"invalid score after a timeout"
         )
 
         assertFalse(ParallelScoringService.isParseError(cut))

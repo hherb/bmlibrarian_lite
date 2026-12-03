@@ -187,8 +187,9 @@ class CutAnswerRetryTest {
 
         assertEquals(listOf(2048, 4096), asked)
         assertEquals(
-            "The answer from m reached its token limit (2048 tokens) and is incomplete; asking again with " +
-                "4096 tokens failed (HTTP 503). The answer as cut:\n\ncut",
+            // the outage leads: it is why the step failed (#849)
+            "Asking m again with 4096 tokens failed (HTTP 503) after its answer reached its token limit " +
+                "(2048 tokens) and was incomplete. The answer as cut:\n\ncut",
             error.message
         )
         assertFalse("never the provider's body", error.message.contains("sk-secret"))
@@ -209,7 +210,7 @@ class CutAnswerRetryTest {
         val error = cutError(ask())
 
         assertEquals("one request per retry", 2, calls)
-        assertTrue(error.message, error.message.contains("; asking again with 4096 tokens failed (SocketTimeoutException)."))
+        assertTrue(error.message, error.message.startsWith("Asking m again with 4096 tokens failed (SocketTimeoutException) after"))
     }
 
     @Test

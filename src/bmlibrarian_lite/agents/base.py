@@ -120,14 +120,15 @@ def _answer_text(response: LLMResponse) -> str:
 
 
 def _cut_error(
-    response: LLMResponse, after: str = "", retry_failure: BaseException | None = None
+    response: LLMResponse, retry_max_tokens: int = 0, retry_failure: BaseException | None = None
 ) -> TruncatedResponseError:
     """The error for an answer cut at its token limit, quoting the answer (#831).
 
     Args:
         response: The cut answer.
-        after: What happened after it, such as a retry that failed.
-        retry_failure: The retry's failure, when one failed (#842).
+        retry_max_tokens: The limit a failed retry asked with.
+        retry_failure: The retry's failure, when one failed (#842). It leads
+            the message, as it is why the step failed (#849).
 
     Returns:
         The error, carrying the cut answer as its ``content``.
@@ -136,12 +137,24 @@ def _cut_error(
         f"{response.max_tokens} tokens" if response.max_tokens
         else f"{response.output_tokens} tokens generated"
     )
+    if retry_failure is None:
+        head = f"The answer from {response.model} reached its token limit ({limit}) and is incomplete"
+    else:
+        head = (
+            f"Asking {response.model} again with {retry_max_tokens} tokens failed "
+            f"({_failure_name(retry_failure)}) after its answer reached its token limit ({limit}) "
+            "and was incomplete"
+        )
     return TruncatedResponseError(
-        f"The answer from {response.model} reached its token limit ({limit}) and is "
-        f"incomplete{after}. {CUT_ANSWER_QUOTE_HEADING}\n\n{response.content}",
+        f"{head}. {CUT_ANSWER_QUOTE_HEADING}\n\n{response.content}",
         content=response.content,
         retry_failure=retry_failure,
     )
+
+
+def _failure_name(error: BaseException) -> str:
+    """A failed request as the cut error and the log name it: its type and redacted text."""
+    return f"{type(error).__name__}: {redact_secrets(str(error))}"
 
 
 class LiteBaseAgent:
@@ -380,11 +393,8 @@ class LiteBaseAgent:
                     continue
                 cut_answers.record(cut)
                 # not re-sent here, a retry is one request (#831); callers judge it by e (#842)
-                failure = f"{type(e).__name__}: {redact_secrets(str(e))}"
-                logger.warning(f"Asking {model} again with {cut.retry_max_tokens} failed ({failure})")
-                raise _cut_error(
-                    response, f"; asking again with {cut.retry_max_tokens} tokens failed ({failure})", e
-                ) from e
+                logger.warning(f"Asking {model} again with {cut.retry_max_tokens} failed ({_failure_name(e)})")
+                raise _cut_error(response, cut.retry_max_tokens, e) from e
             retry_cut = retry.stop_reason == STOP_REASON_MAX_TOKENS
             cut_answers.record(
                 dataclasses.replace(cut, retry_output_tokens=retry.output_tokens, retry_cut=retry_cut)

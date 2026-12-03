@@ -162,22 +162,22 @@ have landed):
   every request's. Capped only by the model: a 400 stating the maximum (the
   wordings read are in `doc/developer/guide.md`; probed 2026-11-26,
   Mistral/Groq not) asks the same attempt again within M. Ollama: desktop only
-  within a configured `context_window`; apps `ollamaMaxNumCtx` less the
-  prompt. **Still cut, or a retry failed, every caller fails** with the cut
-  error quoting the text (desktop `TruncatedResponseError`; iOS
-  `LLMError.cut`; Android `LLMError.TruncatedResponseError`); the apps name a
-  failed retry by status or type only, never the provider's text, the desktop
-  quotes it redacted. Each cut is logged with its text; the desktop also
-  writes a `cut_answers` row per try. Desktop: past 8192 Anthropic streams;
-  never through `_chat_response` (benchmarks keep fixed limits). Apps:
-  timeouts × ⌈limit/8192⌉ (iOS a session per timeout, Android an OkHttp
-  interceptor reading a Retrofit `@Tag`); the connection test passes
-  `retryingCut: false` (its text is returned, a textless cut fails). Android's
-  scorer must never read a cut error as unreadable or transient (its checks
-  match messages, and the quote can say "json"). Query conversion: an
-  unreadable or cut answer takes the fallback (desktop #827; the apps search
-  the claim itself, Android's `ResponseParser.claimQuery` since #840, in each
-  provider's syntax: Android builds Europe PMC's itself, iOS quotes
+  within a configured `context_window`; apps `ollamaMaxNumCtx` less the prompt.
+  **Still cut, or a retry failed, every caller fails** with the cut error
+  quoting the text (desktop `TruncatedResponseError`; iOS `LLMError.cut`;
+  Android `LLMError.TruncatedResponseError`); the apps name a failed retry by
+  status or type only, never the provider's text, the desktop quotes it
+  redacted. Each cut is logged with its text; the desktop also writes a
+  `cut_answers` row per try. Desktop: past 8192 Anthropic streams; never
+  through `_chat_response` (benchmarks keep fixed limits). Apps: timeouts ×
+  ⌈limit/8192⌉ (iOS a session per timeout, Android an OkHttp interceptor
+  reading a Retrofit `@Tag`); the connection test passes `retryingCut: false`
+  (its text is returned, a textless cut fails). Android's scorer must never
+  read a cut error as unreadable or transient (its checks match messages, and
+  the quote can say "json"). Query conversion: an unreadable or cut answer
+  takes the fallback (desktop #827; the apps search the claim itself, Android's
+  `ResponseParser.claimQuery` since #840, in each provider's syntax: Android
+  builds Europe PMC's itself, iOS quotes
   `PubMedFilters.clinicalPublicationFilter`'s types so `QueryTranslator` maps
   them); a failed request or a refusal fails the run on the apps. **The reader
   is told the claim was searched** (#843): the initial query's record carries
@@ -189,12 +189,14 @@ have landed):
   filter alone. A cut answer whose retry failed fails the conversion instead
   (`retryFailed` on both apps' cut error), so an outage is not told as a
   missing query. **A failed retry is that failure, never a final cut** (#842,
-  all three): the desktop's `retry_failure` and Android's `retryFailure` hold
-  the failure, iOS's `retryFailed` only flags it; the desktop classifies by it
-  (retryable outage, outage advice), Android's `isRetryableError` judges by it
-  (and now by an `LLMError`'s type before its message), smart search reports a
-  failed request and stays untried, the desktop's query expansion raises.
-  Smart search runs none of a cut answer's queries and marks itself tried (iOS
+  all three): the desktop's `retry_failure`, Android's `retryFailure` and iOS's
+  `LLMError.retryFailure` hold the failure, and the cut error's message leads
+  with it (*Asking m again with N tokens failed (…) after its answer reached
+  its token limit …*, #849, all three); the desktop classifies by it (retryable
+  outage, outage advice), Android's `isRetryableError` judges by it (and now by
+  an `LLMError`'s type before its message), smart search reports a failed
+  request and stays untried, the desktop's query expansion raises. Smart search
+  runs none of a cut answer's queries and marks itself tried (iOS
   `SmartSearchError.cutOff`, Android `SmartSearchOutcome.CutOff`). **OpenAI is
   sent `max_completion_tokens`** on both apps: gpt-5.x answers 400 to
   `max_tokens`. **A refusal** (`refusal`/`content_filter`) fails as
@@ -292,6 +294,12 @@ Open issues by family; each issue carries the detail. None blocks another.
 - **#823** a refused desktop quality assessment reads as unclassified
   (maintainer's call). **#834** the apps' unrecorded paid requests. **#835** a
   flaky Android wall-clock test.
+- **From the cut-answer reviews (PRs #841, #845, #848):** **#850** the
+  desktop's query conversion falls back silently on any failure, **#846**
+  blank query terms count as a query (all three), **#847** the apps lose the
+  claim-searched mark on a restart or an unreadable log, **#851** the apps'
+  error queues label by words in the quoted text, **#844** test gaps, **#839**
+  an over-maximum first request is UNKNOWN_ERROR.
 - **From the bmlib syncs.** PR #757's issues are fixed and unreleased (a
   0.6.1 is the maintainer's call; PRs #765–#767, #771, #774, #775). Still
   deferred: #768, #769 (apps' Ollama), #770 (prompts ask for null), #773
