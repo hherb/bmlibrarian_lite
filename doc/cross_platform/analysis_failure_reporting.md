@@ -869,15 +869,15 @@ setting yet reaches the limit these stages use (#633). **No part of an answer
 still cut is used** (#831), prose included: the report, a summary or a
 document answer fails with an error that names the limit and quotes the cut
 answer, and query expansion adds no query. A retry that fails (an outage, a
-timeout) fails as the cut answer before it, naming that failure: a retry is
-one request, never re-sent as transient. **Callers read it as that failure,
-never as a final cut** (#842). The desktop carries the failure as
-`retry_failure` and classifies by it, so a document's outage stays retryable
-with the outage's advice, and its query expansion raises it; Android carries
-it as `retryFailure`, and `isRetryableError` judges by it; iOS marks it
-`retryFailed` (from the failure's name in `after`), not the failure itself. On
-all three, smart search says the model could not be asked and is not marked as
-tried. Every cut answer is logged with its text. The apps share the retries,
+timeout) fails as the cut answer before it, its message leading with that
+failure (*Asking m again with 4096 tokens failed (HTTP 503) after its answer
+reached its token limit …*, #849): a retry is one request, never re-sent as
+transient. **Callers read it as that failure, never as a final cut** (#842).
+All three carry the failure itself (desktop `retry_failure`, Android
+`retryFailure`, iOS `LLMError.retryFailure`). The desktop classifies by it, so
+a document's outage stays retryable with the outage's advice, and its query
+expansion raises it; Android's `isRetryableError` judges by it. On all three,
+smart search says the model could not be asked and is not marked as tried. Every cut answer is logged with its text. The apps share the retries,
 the failure quoting the cut answer and the failed retry (#831, #829), not the
 cause codes, and read a cut only from `length` and `max_tokens`; their query
 conversion searches the claim itself, as it does for an unreadable answer and

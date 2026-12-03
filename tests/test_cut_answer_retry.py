@@ -226,7 +226,9 @@ class TestTheAgentAsksAgain:
         assert raised.value.__cause__ is down
         assert raised.value.retry_failure is down
         message = str(raised.value)
-        assert f"asking again with {2 * LIMIT} tokens failed (ConnectionError: down" in message
+        # the failure leads: it is why the step failed (#849)
+        assert message.startswith(f"Asking m again with {2 * LIMIT} tokens failed (ConnectionError: down")
+        assert f"after its answer reached its token limit ({LIMIT} tokens) and was incomplete." in message
         assert message.endswith("The answer as cut:\n\nx")
         assert "sk-secret" not in message and "sk-secret" not in caplog.text
         assert client.limits == [LIMIT, 2 * LIMIT]

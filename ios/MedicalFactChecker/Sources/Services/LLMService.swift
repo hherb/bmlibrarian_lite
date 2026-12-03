@@ -186,7 +186,7 @@ actor LLMService {
     ///
     /// **No part of a cut answer is used** (#829, #831): one still cut, one
     /// that stopped short of its limit (the context ran out) and one whose
-    /// retry failed throw ``LLMError/cut(model:maxTokens:outputTokens:content:after:)``,
+    /// retry failed throw ``LLMError/cut(model:maxTokens:outputTokens:content:retryFailure:)``,
     /// quoting the text, with or without any (#830). Every cut answer is logged
     /// with its text. A reply that declined to answer, a retry's too, throws
     /// `LLMError.refused`, never retried (#819).
@@ -252,9 +252,8 @@ actor LLMService {
                 }
                 try Task.checkCancellation()
                 // Still a cut, never re-sent as transient: a retry is one request (#831)
-                let failure = Self.failureName(error)
-                print("[LLMService] Asking \(model) again with \(raised) failed (\(failure))")
-                throw cutError(reply, maxTokens: limit, after: "; asking again with \(raised) tokens failed (\(failure))")
+                print("[LLMService] Asking \(model) again with \(raised) failed (\(Self.failureName(error)))")
+                throw cutError(reply, maxTokens: limit, retryFailure: (raised, error))
             }
             usage = LLMUsage(
                 model: model, provider: provider,
@@ -268,9 +267,13 @@ actor LLMService {
 
     /// The error for an answer cut at `maxTokens`, quoting what it wrote (#831).
     private func cutError(
-        _ reply: (content: String, usage: LLMUsage, finishReason: String?), maxTokens: Int, after: String = ""
+        _ reply: (content: String, usage: LLMUsage, finishReason: String?), maxTokens: Int,
+        retryFailure: (limit: Int, error: Error)? = nil
     ) -> LLMError {
-        .cut(model: model, maxTokens: maxTokens, outputTokens: reply.usage.outputTokens, content: reply.content, after: after)
+        .cut(
+            model: model, maxTokens: maxTokens, outputTokens: reply.usage.outputTokens, content: reply.content,
+            retryFailure: retryFailure
+        )
     }
 
     /// A failed retry as a cut answer's error names it: our own words, never a
@@ -911,29 +914,37 @@ enum LLMError: LocalizedError {
     case apiError(statusCode: Int, message: String)
     case emptyResponse
     /// The answer reached its token limit, after the retries with larger
-    /// limits that were allowed, or a retry failed (`after` names how), so it
-    /// is incomplete and no part of it is used (#829, #830, #831). `content` is
-    /// what it wrote, maybe nothing: it points at why it ran so long (a looping
-    /// model, a prompt inviting a long answer, thinking that never ends).
-    case cut(model: String, maxTokens: Int, outputTokens: Int, content: String, after: String)
+    /// limits that were allowed, or a retry failed, so it is incomplete and no
+    /// part of it is used (#829, #830, #831). `content` is what it wrote, maybe
+    /// nothing: it points at why it ran so long (a looping model, a prompt
+    /// inviting a long answer, thinking that never ends). `retryFailure` is the
+    /// retry that failed as a request (its limit and why), or nil when the cut
+    /// is final (#842, #849).
+    case cut(
+        model: String, maxTokens: Int, outputTokens: Int, content: String,
+        retryFailure: (limit: Int, error: Error)?
+    )
     /// The model declined to answer (#819); asked again it likely declines again.
     case refused
     case parseError(String)
 
-    /// Whether this is ``cut(model:maxTokens:outputTokens:content:after:)``.
+    /// Whether this is ``cut(model:maxTokens:outputTokens:content:retryFailure:)``.
     var isCut: Bool {
         if case .cut = self { return true }
         return false
     }
 
-    /// Whether this is a cut answer whose retry with a larger limit failed as
-    /// a request (an outage, a timeout): the model's last word was not heard,
-    /// so it says nothing final about the model (#842, #843). Only a failed
-    /// retry fills `after`.
-    var retryFailed: Bool {
-        if case .cut(_, _, _, _, let after) = self { return !after.isEmpty }
-        return false
+    /// Why a cut answer's retry with a larger limit failed as a request (an
+    /// outage, a timeout, a refused key), or nil: the model's last word was not
+    /// heard, so the error says nothing final about the model, and callers
+    /// judge it by this failure (#842, #843, #849).
+    var retryFailure: Error? {
+        if case .cut(_, _, _, _, let retry) = self { return retry?.error }
+        return nil
     }
+
+    /// Whether this is a cut answer whose retry failed (``retryFailure``).
+    var retryFailed: Bool { retryFailure != nil }
 
     var errorDescription: String? {
         switch self {
@@ -947,11 +958,15 @@ enum LLMError: LocalizedError {
             return "API error \(code): \(message)"
         case .emptyResponse:
             return "Empty response from LLM API"
-        case let .cut(model, maxTokens, outputTokens, content, after):
-            // The desktop's `_cut_error` wording, byte for byte
+        case let .cut(model, maxTokens, outputTokens, content, retry):
+            // The desktop's `_cut_error` wording, byte for byte; a failed retry
+            // leads, as it is why the step failed (#849)
             let limit = maxTokens > 0 ? "\(maxTokens) tokens" : "\(outputTokens) tokens generated"
-            return "The answer from \(model) reached its token limit (\(limit)) and is incomplete\(after). "
-                + "\(WorkflowConstants.cutAnswerQuoteHeading)\n\n\(content)"
+            let head = retry.map {
+                "Asking \(model) again with \($0.limit) tokens failed (\(LLMService.failureName($0.error))) "
+                    + "after its answer reached its token limit (\(limit)) and was incomplete"
+            } ?? "The answer from \(model) reached its token limit (\(limit)) and is incomplete"
+            return "\(head). \(WorkflowConstants.cutAnswerQuoteHeading)\n\n\(content)"
         case .refused:
             return "The model declined to answer"
         case .parseError(let reason):

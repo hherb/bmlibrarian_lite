@@ -134,11 +134,8 @@ class LLMService @Inject constructor(
                     textLogged = true
                     continue
                 }
-                val failure = failureName(e)
-                Log.w(TAG, "Asking $model again with $raised failed ($failure)")
-                return Result.failure(
-                    cutError(model, limit, answer, "; asking again with $raised tokens failed ($failure)").copy(retryFailure = e)
-                )
+                Log.w(TAG, "Asking $model again with $raised failed (${failureName(e)})")
+                return Result.failure(cutError(model, limit, answer, retryLimit = raised, retryFailure = e))
             }
             val retry = retried.getOrThrow()
             inputTokens += retry.inputTokens
@@ -700,17 +697,31 @@ class LLMService @Inject constructor(
          * @param model The model that answered
          * @param maxTokens The limit the answer reached, 0 when unknown
          * @param answer The cut answer
-         * @param after What happened after it, such as a retry that failed
+         * @param retryLimit The limit a failed retry asked with
+         * @param retryFailure Why that retry failed, or null when the cut is final;
+         *   it leads the message, as it is why the step failed (#849)
          * @return The error, carrying the cut answer as its `content`
          */
-        internal fun cutError(model: String, maxTokens: Int, answer: LLMResult, after: String = ""): LLMError.TruncatedResponseError {
+        internal fun cutError(
+            model: String,
+            maxTokens: Int,
+            answer: LLMResult,
+            retryLimit: Int = 0,
+            retryFailure: Throwable? = null
+        ): LLMError.TruncatedResponseError {
             val limit = if (maxTokens > 0) "$maxTokens tokens" else "${answer.outputTokens} tokens generated"
+            val head = if (retryFailure != null) {
+                "Asking $model again with $retryLimit tokens failed (${failureName(retryFailure)}) " +
+                    "after its answer reached its token limit ($limit) and was incomplete"
+            } else {
+                "The answer from $model reached its token limit ($limit) and is incomplete"
+            }
             return LLMError.TruncatedResponseError(
-                message = "The answer from $model reached its token limit ($limit) and is incomplete$after. " +
-                    "$CUT_ANSWER_QUOTE_HEADING\n\n${answer.content}",
+                message = "$head. $CUT_ANSWER_QUOTE_HEADING\n\n${answer.content}",
                 maxTokens = maxTokens,
                 outputTokens = answer.outputTokens,
-                content = answer.content
+                content = answer.content,
+                retryFailure = retryFailure
             )
         }
 

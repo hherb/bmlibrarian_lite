@@ -124,6 +124,11 @@ final class CutAnswerWorkflowTests: XCTestCase {
             XCTFail("a failed retry must fail the step")
         } catch let error as LLMError {
             XCTAssertTrue(error.retryFailed, "\(error)")
+            // The step's message leads with the outage, not the cut (#849)
+            XCTAssertTrue(
+                error.localizedDescription.hasPrefix("Asking ") && error.localizedDescription.contains("failed (HTTP 503)"),
+                error.localizedDescription
+            )
         }
 
         XCTAssertEqual(AlwaysCutProtocol.requests, 2, "the retry is one request")
