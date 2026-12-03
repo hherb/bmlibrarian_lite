@@ -44,6 +44,10 @@ import java.text.NumberFormat
  *   already found is not added again, so it counts for the query that found it first.
  * @property totalHits How many matches the source(s) reported, the latest
  *   page's; null when not known
+ * @property claimSearched True when the query is the claim's own words,
+ *   searched because the model gave no usable query (#843). False is not
+ *   written, so an unmarked log is stored exactly as before; one without
+ *   the key reads as false.
  */
 @Serializable
 data class SearchQueryRecord(
@@ -52,7 +56,8 @@ data class SearchQueryRecord(
     val query: String,
     @SerialName("europe_pmc_query") val europePmcQuery: String? = null,
     @SerialName("document_ids") val documentIds: List<String>? = null,
-    @SerialName("total_hits") val totalHits: Int? = null
+    @SerialName("total_hits") val totalHits: Int? = null,
+    @SerialName("claim_searched") val claimSearched: Boolean = false
 ) {
     /** Where a query came from. */
     @Serializable
@@ -95,6 +100,24 @@ data class SearchQueryRow(
 object SearchQueryLog {
     private val serializer = ListSerializer(SearchQueryRecord.serializer())
     private val json = Json { ignoreUnknownKeys = true }
+
+    /** What the reader is told when the claim was searched in its own words. Mirrors iOS's `claimSearchedText`. */
+    const val CLAIM_SEARCHED_TEXT =
+        "The model gave no usable search query, so the claim was searched in its own words. " +
+            "Such a search often finds fewer studies. Another model, chosen in Settings, " +
+            "may write a usable query."
+
+    /**
+     * What the reader is told of a session that searched the claim's own words (#843).
+     *
+     * Read from the log, so it stands for as long as the session does: on the
+     * run's screen and when the session is opened from history.
+     *
+     * @param log The session's queries
+     * @return [CLAIM_SEARCHED_TEXT] when one of them is the claim itself; null otherwise
+     */
+    fun claimSearchedNotice(log: List<SearchQueryRecord>): String? =
+        if (log.any { it.claimSearched }) CLAIM_SEARCHED_TEXT else null
 
     /**
      * The log with [run] recorded in it.
@@ -237,6 +260,7 @@ object SearchQueryLog {
      * @param europePmcQuery The query as Europe PMC is asked it
      * @param documentIds The documents it added to the session
      * @param totalHits The matches the source(s) reported
+     * @param claimSearched Whether the query is the claim's own words
      */
     fun forProvider(
         kind: SearchQueryRecord.Kind,
@@ -244,14 +268,16 @@ object SearchQueryLog {
         pubMedQuery: String,
         europePmcQuery: String,
         documentIds: List<String>?,
-        totalHits: Int?
+        totalHits: Int?,
+        claimSearched: Boolean = false
     ): SearchQueryRecord = SearchQueryRecord(
         kind = kind,
         provider = provider,
         query = if (provider == SearchProvider.EUROPE_PMC) europePmcQuery else pubMedQuery,
         europePmcQuery = europePmcQuery.takeIf { provider == SearchProvider.BOTH && it != pubMedQuery },
         documentIds = documentIds,
-        totalHits = totalHits
+        totalHits = totalHits,
+        claimSearched = claimSearched
     )
 
     /**

@@ -873,7 +873,13 @@ timeout) fails as the cut answer before it, naming that failure: a retry is
 one request, never re-sent as transient. Every cut answer is logged with its
 text. The apps share the retries, the failure quoting the cut answer and the
 failed retry (#831, #829), not the cause codes, and read a cut only from
-`length` and `max_tokens`; their query conversion searches the claim itself.
+`length` and `max_tokens`; their query conversion searches the claim itself,
+as it does for an unreadable answer and for one that holds no search term,
+and the reader is told so: the query's record carries `claimSearched`
+(`claim_searched` on Android), and the notice is read from the session's
+query log (#843). A cut query answer whose retry failed is no such answer:
+it fails the step, as the same failure on the first request does (#843;
+the other stages still read it as a final cut, #842).
 A limit a provider refuses is read from Anthropic's, OpenAI's and DeepSeek's
 wording (the developer guide lists it). **A declined answer** (Anthropic's
 `refusal`) is `MODEL_REFUSED` (−15), never retried, and never kept as prose:

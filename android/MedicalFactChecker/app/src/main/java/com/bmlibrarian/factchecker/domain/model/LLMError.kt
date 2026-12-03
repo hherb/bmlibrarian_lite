@@ -166,12 +166,16 @@ sealed class LLMError(
      * @property maxTokens The limit the answer reached, 0 when unknown
      * @property outputTokens The tokens the answer generated, thinking included
      * @property content The answer as cut, possibly empty
+     * @property retryFailed Whether a retry with a larger limit failed as a
+     *   request (an outage, a timeout): the model's last word was not heard,
+     *   so the answer says nothing final about the model (#842, #843)
      */
     data class TruncatedResponseError(
         override val message: String,
         val maxTokens: Int,
         val outputTokens: Int,
-        val content: String
+        val content: String,
+        val retryFailed: Boolean = false
     ) : LLMError(message)
 
     /**

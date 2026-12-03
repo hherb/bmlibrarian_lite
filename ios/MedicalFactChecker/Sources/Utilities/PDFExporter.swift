@@ -486,6 +486,10 @@ struct PDFExporter {
                             )
                         }
                     }
+                    if let notice = SearchQueryLog.claimSearchedNotice(for: records) {
+                        addSpacing(PDFLayout.microSpacing)
+                        _ = drawText(notice, font: .systemFont(ofSize: PDFLayout.footnoteFontSize), color: .darkGray)
+                    }
                 }
                 addSpacing(PDFLayout.sectionSpacing)
             }

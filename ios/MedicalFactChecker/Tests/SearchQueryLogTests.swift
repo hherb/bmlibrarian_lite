@@ -56,6 +56,37 @@ final class SearchQueryLogTests: XCTestCase {
         )
     }
 
+    // MARK: - The claim searched in its own words (#843)
+
+    func testAQueryThatIsNotTheClaimIsStoredAsBeforeAndNamesNothing() throws {
+        let log = [queryRun(.initial, "aspirin[tiab]", ids: ["a"])]
+        let stored = String(decoding: try JSONEncoder().encode(log), as: UTF8.self)
+
+        XCTAssertFalse(stored.contains("claimSearched"), "an older build's log has no such key")
+        let read = try JSONDecoder().decode([SearchQueryRecord].self, from: Data(stored.utf8))
+        XCTAssertEqual(read, log)
+        XCTAssertNil(SearchQueryLog.claimSearchedNotice(for: read))
+    }
+
+    func testTheClaimSearchedInItsOwnWordsIsToldAndALaterPageKeepsIt() throws {
+        var first = queryRun(.initial, "Aspirin prevents stroke AND hasabstract", ids: ["a"])
+        first.claimSearched = true
+        // A later page, run by a workflow that no longer knows (the app was restarted)
+        let later = queryRun(.initial, "Aspirin prevents stroke AND hasabstract", ids: ["b"])
+
+        let log = SearchQueryLog.recording(later, into: [first])
+        let read = try JSONDecoder().decode([SearchQueryRecord].self, from: try JSONEncoder().encode(log))
+
+        XCTAssertEqual(read.count, 1)
+        XCTAssertEqual(read[0].documentIDs, ["a", "b"])
+        XCTAssertEqual(
+            SearchQueryLog.claimSearchedNotice(for: read),
+            "The model gave no usable search query, so the claim was searched in its own words. "
+                + "Such a search often finds fewer studies. Another model, chosen in Settings, "
+                + "may write a usable query."
+        )
+    }
+
     private func document(in session: FactCheckSession, score: Int?) -> Document {
         let document = Document(pmid: UUID().uuidString, title: "T", abstract: "A", authors: [])
         document.relevanceScore = score

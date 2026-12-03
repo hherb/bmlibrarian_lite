@@ -156,6 +156,9 @@ struct MacFactCheckView: View {
                     if let warning = workflow.incompleteSearchWarning {
                         MacIncompleteSearchNotice(text: warning)
                     }
+                    if let notice = workflow.claimSearchedNotice {
+                        MacIncompleteSearchNotice(text: notice)
+                    }
                     if let notice = workflow.smartSearchNotice {
                         MacIncompleteSearchNotice(text: notice)
                     }
@@ -609,7 +612,7 @@ struct MacProgressSection: View {
             // Generated queries (shown once generated): the first, unfolding
             // to every query run so far with what each found
             if let session = workflow.session {
-                SearchQueriesView(session: session)
+                SearchQueriesView(session: session, showsClaimNotice: false)
             }
         }
         .padding(MacSpacing.large)

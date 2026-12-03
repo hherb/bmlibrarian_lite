@@ -57,6 +57,14 @@ struct SearchQueryRecord: Codable, Equatable, Sendable {
     /// `nil` when not known.
     var totalHits: Int?
 
+    /// `true` when the query is the claim's own words, searched because the
+    /// model gave no usable query (#843).
+    ///
+    /// `nil` for every other query, so it is not written for them: an
+    /// unmarked log is stored exactly as before, and one without the key
+    /// reads as unmarked.
+    var claimSearched: Bool? = nil
+
     /// The provider the query was asked of.
     var searchProvider: SearchProvider? { SearchProvider(rawValue: provider) }
 
@@ -127,6 +135,23 @@ enum SearchQueryLog {
             scored: held.count,
             relevant: held.filter { $0 >= minScore }.count
         )
+    }
+
+    /// What the reader is told when the claim was searched in its own words.
+    static let claimSearchedText =
+        "The model gave no usable search query, so the claim was searched in its own words. "
+        + "Such a search often finds fewer studies. Another model, chosen in Settings, "
+        + "may write a usable query."
+
+    /// What the reader is told of a session that searched the claim's own words (#843).
+    ///
+    /// Read from the log, so it stands for as long as the session does: on the
+    /// run's screen, in its report and when it is opened from history.
+    ///
+    /// - Parameter log: The session's queries.
+    /// - Returns: ``claimSearchedText`` when one of them is the claim itself; `nil` otherwise.
+    static func claimSearchedNotice(for log: [SearchQueryRecord]) -> String? {
+        log.contains { $0.claimSearched == true } ? claimSearchedText : nil
     }
 
     /// The reader's name for the query at `index` of the log.
