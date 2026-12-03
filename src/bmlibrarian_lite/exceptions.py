@@ -338,16 +338,18 @@ class TruncatedResponseError(LLMError):
     Raised after any retries with larger limits (#831): none where the
     model's capacity leaves no room, or when a retry failed.
     Asked again with the same limit, it is likely cut off again, each time
-    paid, so a caller that would retry an unusable answer stops instead.
+    paid, so a caller that would retry an unusable answer stops instead,
+    unless ``retry_failure`` is set.
 
     Attributes:
         content: What the model wrote before the limit. It points at why it
             ran so long (a looping model, a prompt inviting a long answer,
             thinking that never ends); no part of it is read as the answer.
         retry_failure: Why asking again with a larger limit failed (a
-            timeout, an outage), or ``None`` when the answer is the last one.
-            A failed retry says nothing about the answer's length: callers
-            read it as that failure, never as a final cut (#842).
+            timeout, an outage), or ``None`` when the cut is final (still cut
+            after its retries, or not asked again). A failed retry says
+            nothing about whether the larger limit would have been enough:
+            callers read it as that failure, never as a final cut (#842).
     """
 
     def __init__(

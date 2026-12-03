@@ -255,7 +255,9 @@ class LiteBaseAgent:
                 the retries with larger limits that were allowed (#825, #831).
                 Asked again with the same limit it is likely cut off again, so
                 a caller that retries an unreadable answer must not retry
-                this. It carries what the model wrote.
+                this. It carries what the model wrote. Raised too when a
+                retry failed, carrying why as ``retry_failure``: callers read
+                it as that failure (#842).
             RefusedResponseError: The model declined to answer; never retried
                 either.
         """
@@ -289,7 +291,8 @@ class LiteBaseAgent:
 
         Raises:
             TruncatedResponseError: The answer reached its token limit, after
-                the retries with larger limits that were allowed.
+                the retries with larger limits that were allowed, or a retry
+                failed (``retry_failure``, #842).
             RefusedResponseError: The model declined to answer: what it wrote
                 before declining is not the answer.
         """
@@ -376,7 +379,7 @@ class LiteBaseAgent:
                     text_logged = True
                     continue
                 cut_answers.record(cut)
-                # still a cut, never retried as transient: a retry is one request (#831)
+                # not re-sent here, a retry is one request (#831); callers judge it by e (#842)
                 failure = f"{type(e).__name__}: {redact_secrets(str(e))}"
                 logger.warning(f"Asking {model} again with {cut.retry_max_tokens} failed ({failure})")
                 raise _cut_error(

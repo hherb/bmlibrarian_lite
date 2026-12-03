@@ -177,7 +177,8 @@ class SmartSearcher(Protocol):
 
         Raises:
             TruncatedResponseError: The answer reached its token limit;
-                ``content`` carries what it wrote.
+                ``content`` carries what it wrote, and ``retry_failure`` why
+                a retry failed, if one did (#842).
             RefusedResponseError: The model declined to answer.
         """
         ...
@@ -325,7 +326,7 @@ def generate_alternative_queries(
 
 
 def _not_asked(failure: BaseException) -> SmartSearchError:
-    """The error for a request for alternative queries that failed.
+    """The error for a request for alternative queries that failed, logged by type.
 
     Args:
         failure: Why the request failed.

@@ -378,6 +378,38 @@ class TestAFailedRetryIsItsFailure:
         assert client.limits == [LIMIT, 2 * LIMIT]
 
 
+    def test_the_reader_gets_the_outages_advice_before_the_quote(self) -> None:
+        """The report and interrogation dialogs advise checking the provider, not changing models."""
+        pytest.importorskip("PySide6")
+        from bmlibrarian_lite.analysis_failures import advice_for_causes
+        from bmlibrarian_lite.constants import CUT_ANSWER_QUOTE_HEADING
+        from bmlibrarian_lite.gui.workers import answer_failure_message
+
+        error = TruncatedResponseError(
+            f"Cut; asking again failed. {CUT_ANSWER_QUOTE_HEADING}\n\n# Report", retry_failure=ConnectionError("down")
+        )
+
+        advice = advice_for_causes([EvaluationErrorCode.API_CONNECTION_ERROR])
+        assert answer_failure_message(error) == f"Cut; asking again failed. {advice}\n\n{CUT_ANSWER_QUOTE_HEADING}\n\n# Report"
+
+    def test_a_final_cut_gets_the_cut_advice(self) -> None:
+        """Control: the cut's own advice."""
+        pytest.importorskip("PySide6")
+        from bmlibrarian_lite.analysis_failures import advice_for_causes
+        from bmlibrarian_lite.gui.workers import answer_failure_message
+
+        assert answer_failure_message(TruncatedResponseError("Cut")) == (
+            f"Cut. {advice_for_causes([EvaluationErrorCode.RESPONSE_TOO_LARGE])}"
+        )
+
+    def test_an_mcp_client_is_told_the_failures_type(self) -> None:
+        """An agent branching on ``error_type`` retries an outage instead of switching models."""
+        from bmlibrarian_lite import mcp_server
+
+        payload = mcp_server._error_payload(TruncatedResponseError("Cut", retry_failure=ConnectionError("down")))
+        assert payload["error_type"] == "ConnectionError"
+        assert mcp_server._error_payload(TruncatedResponseError("Cut"))["error_type"] == "TruncatedResponseError"
+
 class TestOllama:
     """A larger ``num_predict`` must fit the context window beside the prompt."""
 

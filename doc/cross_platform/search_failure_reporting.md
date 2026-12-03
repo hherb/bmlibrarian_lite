@@ -396,7 +396,8 @@ ways:
   ends: each query's documents are stored and linked as it runs, and a round
   that breaks off partway keeps none of its queries as run, so the next round
   may ask them again. A failed request names its cause and what to do, rather
-  than always pointing at Settings.
+  than always pointing at Settings; a cut answer whose retry failed is such a
+  request, not a cut answer (#842).
 - An answer cut off at its token limit (Anthropic's `max_tokens` or
   `model_context_window_exceeded`, Ollama's `done_reason` `length`, or, from
   a server that sends no `done_reason`, an answer of the whole `num_predict`)

@@ -345,6 +345,38 @@ class TestAReportThatCouldNotBeWritten:
         assert step == "report"
         assert "Connection refused" in message
 
+    def test_a_report_whose_retry_failed_gets_the_outages_advice(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """Not "try another model": the provider could not be asked again (#842)."""
+        from bmlibrarian_lite.analysis_failures import advice_for_causes
+        from bmlibrarian_lite.exceptions import TruncatedResponseError
+
+        documents = [make_document("1")]
+        scores = {
+            documents[0].id: ScoredDocument(
+                document=documents[0], score=4, explanation="On topic."
+            )
+        }
+        citation = Citation(
+            document=documents[0], passage="Aspirin reduced stroke.", relevance_score=4
+        )
+        worker, recorder, _ = workflow_worker(
+            monkeypatch,
+            documents,
+            scores,
+            citations=CitationOutcome(citations=[citation], documents_attempted=1),
+            report=TruncatedResponseError(
+                "Cut; asking again failed.", retry_failure=ConnectionError("down")
+            ),
+        )
+
+        worker.run()
+
+        [(step, message)] = recorder.calls["error"]
+        assert step == "report"
+        assert message.endswith(advice_for_causes([EvaluationErrorCode.API_CONNECTION_ERROR]))
+
     def test_the_report_and_workflow_errors_redact(
         self, monkeypatch: pytest.MonkeyPatch
     ) -> None:

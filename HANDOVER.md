@@ -157,20 +157,19 @@ have landed):
   cut answer's retry and an empty or refused reply (`LLMResult.holdsAnswer`
   false) included; a request stating none records no row.
 - **A cut answer is asked again with larger limits** (#825/#831 desktop PR
-  #838; apps #822, #831 PR #841): only one that generated its whole limit;
-  up to three retries (2×, 4×, 8×), each one request, never backed off; usage
-  is every request's. Capped only by the model: a 400 stating the maximum
-  (the wordings read are in `doc/developer/guide.md`; probed 2026-11-26,
-  Mistral/Groq not) asks the same attempt again within M. Ollama: desktop
-  only within a configured `context_window`; apps
-  `ollamaMaxNumCtx` less the prompt. **Still cut, or a retry failed, every
-  caller fails** with the cut error quoting the text (desktop
-  `TruncatedResponseError`; iOS `LLMError.cut`; Android
-  `LLMError.TruncatedResponseError`); the apps name a failed retry by status
-  or type only, never the provider's text, the desktop quotes it redacted.
-  Each cut is logged with its text; the desktop
-  also writes a `cut_answers` row per try. Desktop: past 8192 Anthropic
-  streams; never through `_chat_response` (benchmarks keep fixed limits). Apps:
+  #838; apps #822, #831 PR #841): only one that generated its whole limit; up
+  to three retries (2×, 4×, 8×), each one request, never backed off; usage is
+  every request's. Capped only by the model: a 400 stating the maximum (the
+  wordings read are in `doc/developer/guide.md`; probed 2026-11-26,
+  Mistral/Groq not) asks the same attempt again within M. Ollama: desktop only
+  within a configured `context_window`; apps `ollamaMaxNumCtx` less the
+  prompt. **Still cut, or a retry failed, every caller fails** with the cut
+  error quoting the text (desktop `TruncatedResponseError`; iOS
+  `LLMError.cut`; Android `LLMError.TruncatedResponseError`); the apps name a
+  failed retry by status or type only, never the provider's text, the desktop
+  quotes it redacted. Each cut is logged with its text; the desktop also
+  writes a `cut_answers` row per try. Desktop: past 8192 Anthropic streams;
+  never through `_chat_response` (benchmarks keep fixed limits). Apps:
   timeouts × ⌈limit/8192⌉ (iOS a session per timeout, Android an OkHttp
   interceptor reading a Retrofit `@Tag`); the connection test passes
   `retryingCut: false` (its text is returned, a textless cut fails). Android's
@@ -180,31 +179,30 @@ have landed):
   the claim itself, Android's `ResponseParser.claimQuery` since #840, in each
   provider's syntax: Android builds Europe PMC's itself, iOS quotes
   `PubMedFilters.clinicalPublicationFilter`'s types so `QueryTranslator` maps
-  them); a failed request or a refusal fails the run on the apps. **The
-  reader is told the claim was searched** (#843): the initial query's record
-  carries `claimSearched` (the session's JSON log, no migration; in memory
-  until the search records it) and the notice is read from that log
+  them); a failed request or a refusal fails the run on the apps. **The reader
+  is told the claim was searched** (#843): the initial query's record carries
+  `claimSearched` (the session's JSON log, no migration; in memory until the
+  search records it) and the notice is read from that log
   (`SearchQueryLog.claimSearchedNotice`), so history and the iOS PDF show it;
   Android lists queries on the fact-check screen only. **An answer with no
-  search term is unusable too**, as on the desktop: built, it was the
-  abstract filter alone. A cut answer whose retry failed fails the
-  conversion instead (`retryFailed` on both apps' cut error), so an outage is
-  not told as a missing query. **A failed retry is that failure, never a
-  final cut** (#842, all three): typed on the error (desktop `retry_failure`,
-  Android `retryFailure`, iOS `retryFailed`); the desktop classifies by it
-  (retryable outage, outage advice), Android's `isRetryableError` judges by
-  it (and now by an `LLMError`'s type before its message), smart search
-  reports a failed request and stays untried, the desktop's query expansion
-  raises.
-  Smart search runs none of a cut answer's queries and
-  marks itself tried (iOS `SmartSearchError.cutOff`, Android
-  `SmartSearchOutcome.CutOff`). **OpenAI is sent `max_completion_tokens`** on
-  both apps: gpt-5.x answers 400 to `max_tokens`. **A refusal**
-  (`refusal`/`content_filter`) fails as `LLMError.refused`/`RefusedError`,
-  never retried, a retry's too (#819); the HyDE prompts ask for no invented
-  numbers. iOS does not record a cut or refused reply's tokens in the budget
-  (deferred: #834).
-- **Every search query a fact check ran** (apps, PR #810): `SearchQueryLog`, Android Room 11 → 12.
+  search term is unusable too**, as on the desktop: built, it was the abstract
+  filter alone. A cut answer whose retry failed fails the conversion instead
+  (`retryFailed` on both apps' cut error), so an outage is not told as a
+  missing query. **A failed retry is that failure, never a final cut** (#842,
+  all three): the desktop's `retry_failure` and Android's `retryFailure` hold
+  the failure, iOS's `retryFailed` only flags it; the desktop classifies by it
+  (retryable outage, outage advice), Android's `isRetryableError` judges by it
+  (and now by an `LLMError`'s type before its message), smart search reports a
+  failed request and stays untried, the desktop's query expansion raises.
+  Smart search runs none of a cut answer's queries and marks itself tried (iOS
+  `SmartSearchError.cutOff`, Android `SmartSearchOutcome.CutOff`). **OpenAI is
+  sent `max_completion_tokens`** on both apps: gpt-5.x answers 400 to
+  `max_tokens`. **A refusal** (`refusal`/`content_filter`) fails as
+  `LLMError.refused`/`RefusedError`, never retried, a retry's too (#819); the
+  HyDE prompts ask for no invented numbers. iOS does not record a cut or
+  refused reply's tokens in the budget (deferred: #834).
+- **Every search query a fact check ran** (apps, PR #810): `SearchQueryLog`,
+  Android Room 11 → 12; not yet seen on a device or simulator.
 - **Strict service JSON** (#781, #784): every service's JSON but esearch is
   read strictly (desktop `search_failures.strict_response_json`, **a test
   double scripts `.content`, never `.json()`**; Android `strictJsonElement`).
@@ -451,7 +449,8 @@ page. Also **#244** (`bmll -v`), **#245** (`--api-key` only).
   `DateCompleted`, not `PubDate`; **#403** Swift appends a translated
   `<OtherAbstract>`; **#190** CI never builds the iOS app target.
 
-- **Transparency parity and pricing**: #148, #159, #160, #150, #145; Android #116, #109; pricing #136/#137, #138, #139; small #140, #126, #111, #225.
+- **Transparency parity and pricing**: #148, #159, #160, #150, #145; Android
+  #116, #109; pricing #136/#137, #138, #139; small #140, #126, #111, #225.
 
 ### Verify
 
@@ -495,5 +494,5 @@ page. Also **#244** (`bmll -v`), **#245** (`--api-key` only).
   an absolute baseline count**: the mypy total differs between macOS and the
   Linux runner and drifts with every commit.
 
-- **Xcode Cloud:** macOS archives from a **fresh clone** (`xcode-project-guards.yml` keeps package
+- **Xcode Cloud contract:** macOS archives from a **fresh clone** (`xcode-project-guards.yml` keeps package
   references in-repo, the scheme shared): `xcodebuild … 'platform=macOS' CODE_SIGNING_ALLOWED=NO archive`.

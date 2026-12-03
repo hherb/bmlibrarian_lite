@@ -10,6 +10,7 @@ import android.util.Log
 import com.bmlibrarian.factchecker.di.AppModule
 import com.bmlibrarian.factchecker.domain.model.LLMError
 import com.bmlibrarian.factchecker.domain.model.LLMProvider
+import com.bmlibrarian.factchecker.domain.workflow.ParallelScoringService
 import com.bmlibrarian.factchecker.util.Constants
 import com.bmlibrarian.factchecker.util.OllamaContext
 import com.jakewharton.retrofit2.converter.kotlinx.serialization.asConverterFactory
@@ -193,6 +194,9 @@ class CutAnswerRetryTest {
         assertFalse("never the provider's body", error.message.contains("sk-secret"))
         assertFalse(LLMError.isRetryable(error))
         assertTrue("the retry's failure is said, not only quoted (#843)", error.retryFailed)
+        // carried unwrapped, so the scorer queues the outage as retryable (#842)
+        assertTrue(error.retryFailure is LLMError.ServerError)
+        assertTrue(ParallelScoringService.isRetryableError(error))
     }
 
     @Test

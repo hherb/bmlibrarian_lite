@@ -173,7 +173,12 @@ class LiteInterrogationAgent(LiteBaseAgent):
             question: Original question
 
         Returns:
-            List of alternative queries (including original)
+            List of alternative queries (including original); the question
+            alone when the answer was declined or still cut
+
+        Raises:
+            TruncatedResponseError: A cut answer's retry failed; the question
+                fails as it would on the first request's failure (#842).
         """
         try:
             messages = [

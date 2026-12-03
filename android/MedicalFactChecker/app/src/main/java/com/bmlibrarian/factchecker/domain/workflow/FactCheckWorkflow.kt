@@ -2448,8 +2448,8 @@ class FactCheckWorkflow @Inject constructor(
             }
             if (error is LLMError.TruncatedResponseError && !error.retryFailed) {
                 // Answered and paid for, its retries with larger limits included.
-                // A failed retry is a failed request, below: the provider was not
-                // reached, so smart search stays available (#842)
+                // A failed retry is a failed request, below: the model's answer to
+                // it was not heard, so smart search stays available (#842)
                 Log.w(TAG, "Smart search's alternative queries were cut off at their length limit")
                 markTried()
                 return SmartSearchOutcome.CutOff
