@@ -315,6 +315,7 @@ struct CutAnswerRetryTests {
         )
         #expect(failed.localizedDescription == "Asking m again with 4096 tokens failed (HTTP 503) after its answer reached its token limit (2048 tokens) and was incomplete. The answer as cut:\n\n{")
         #expect(failed.retryFailed)
+        #expect(LLMService.failureName(LLMError.emptyResponse) == "Empty response from LLM API", "never just \"LLMError\"")
     }
 
     @Test func timeoutsGrowWithTheLimit() {

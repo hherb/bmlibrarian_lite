@@ -282,6 +282,8 @@ actor LLMService {
         switch error {
         case LLMError.apiError(let statusCode, _), LLMError.httpError(let statusCode):
             return "HTTP \(statusCode)"
+        case LLMError.emptyResponse, LLMError.invalidResponse:
+            return error.localizedDescription  // our own words; the type alone reads "LLMError"
         case let urlError as URLError:
             return "URLError \(urlError.code.rawValue): \(urlError.localizedDescription)"
         default:

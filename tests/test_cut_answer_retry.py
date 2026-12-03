@@ -155,8 +155,10 @@ class TestTheAgentAsksAgain:
             getattr(agent_on(client), method)(MESSAGES)
         assert client.limits == limits
         assert raised.value.content == f"loop {8 * LIMIT}"
-        assert f"token limit ({8 * LIMIT} tokens)" in str(raised.value)
-        assert str(raised.value).endswith(f"The answer as cut:\n\nloop {8 * LIMIT}")
+        assert str(raised.value) == (
+            f"The answer from m reached its token limit ({8 * LIMIT} tokens) and is incomplete. "
+            f"The answer as cut:\n\nloop {8 * LIMIT}"
+        )
         assert [(r.attempt, r.retry_max_tokens) for r in recorded] == [
             (0, 2 * LIMIT), (1, 4 * LIMIT), (2, 8 * LIMIT), (3, None),
         ]
