@@ -3844,9 +3844,11 @@ final class FactCheckWorkflow {
                 // Answered, not failed: asked again the model would decline again.
                 // Its tokens go unrecorded, as other failed replies' do (#834)
                 throw SmartSearchError.refused
-            } catch let error as LLMError where error.isCut {
+            } catch let error as LLMError where error.isCut && !error.retryFailed {
                 // Still cut after its retries: none of its queries is searched,
-                // not even the complete ones, and it is not asked again (#831)
+                // not even the complete ones, and it is not asked again (#831).
+                // A failed retry is a failed request, below: the model's answer
+                // to it was not heard, so smart search stays available (#842)
                 throw SmartSearchError.cutOff
             } catch {
                 // A request that failed asks nothing and pays nothing

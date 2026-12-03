@@ -870,21 +870,26 @@ still cut is used** (#831), prose included: the report, a summary or a
 document answer fails with an error that names the limit and quotes the cut
 answer, and query expansion adds no query. A retry that fails (an outage, a
 timeout) fails as the cut answer before it, naming that failure: a retry is
-one request, never re-sent as transient. Every cut answer is logged with its
-text. The apps share the retries, the failure quoting the cut answer and the
-failed retry (#831, #829), not the cause codes, and read a cut only from
-`length` and `max_tokens`; their query conversion searches the claim itself,
-as it does for an unreadable answer and for one that holds no search term,
-and the reader is told so: the query's record carries `claimSearched`
-(`claim_searched` on Android), and the notice is read from the session's
-query log (#843). A cut query answer whose retry failed is no such answer:
-it fails the step, as the same failure on the first request does (#843;
-the other stages still read it as a final cut, #842).
-A limit a provider refuses is read from Anthropic's, OpenAI's and DeepSeek's
-wording (the developer guide lists it). **A declined answer** (Anthropic's
-`refusal`) is `MODEL_REFUSED` (−15), never retried, and never kept as prose:
-what a model wrote before declining is not its answer. The cause code is
-Python only so far; the apps fail a refusal too (#819).
+one request, never re-sent as transient. **Callers read it as that failure,
+never as a final cut** (#842). The desktop carries the failure as
+`retry_failure` and classifies by it, so a document's outage stays retryable
+with the outage's advice, and its query expansion raises it; Android carries
+it as `retryFailure`, and `isRetryableError` judges by it; iOS marks it
+`retryFailed` (from the failure's name in `after`), not the failure itself. On
+all three, smart search says the model could not be asked and is not marked as
+tried. Every cut answer is logged with its text. The apps share the retries,
+the failure quoting the cut answer and the failed retry (#831, #829), not the
+cause codes, and read a cut only from `length` and `max_tokens`; their query
+conversion searches the claim itself, as it does for an unreadable answer and
+for one that holds no search term, and the reader is told so: the query's
+record carries `claimSearched` (`claim_searched` on Android), and the notice
+is read from the session's query log (#843). A cut query answer whose retry
+failed is no such answer: it fails the step, as the same failure on the first
+request does (#843). A limit a provider refuses is read from Anthropic's,
+OpenAI's and DeepSeek's wording (the developer guide lists it). **A declined
+answer** (Anthropic's `refusal`) is `MODEL_REFUSED` (−15), never retried, and
+never kept as prose: what a model wrote before declining is not its answer.
+The cause code is Python only so far; the apps fail a refusal too (#819).
 
 **Spent retries are not a cause.** Every provider failure is retried, so each
 one reaches the agent wrapped in a `RetryExhaustedError`. Recording that

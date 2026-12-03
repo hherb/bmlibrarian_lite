@@ -499,6 +499,8 @@ def classify_llm_exception(exc: BaseException) -> "EvaluationErrorCode":
         return EvaluationErrorCode.JSON_PARSE_ERROR
 
     if isinstance(exc, TruncatedResponseError):
+        if exc.retry_failure is not None:  # the retry's outage, not a long answer (#842)
+            return classify_analysis_exception(exc.retry_failure)
         return EvaluationErrorCode.RESPONSE_TOO_LARGE
 
     if isinstance(exc, RefusedResponseError):

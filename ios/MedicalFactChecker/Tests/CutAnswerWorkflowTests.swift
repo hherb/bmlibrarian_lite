@@ -231,4 +231,19 @@ final class CutAnswerWorkflowTests: XCTestCase {
                 + "that limit; another model, chosen in Settings, may help."
         )
     }
+
+    func testAnAlternativeQueryAnswerWhoseRetryFailedIsAFailedRequest() async {
+        // An outage, not a long answer: no advice to change models, and smart
+        // search stays available to try again (#842)
+        AlwaysCutProtocol.retryStatus = 503
+        let session = FactCheckSession(claim: "Aspirin prevents stroke")
+        session.pubmedQuery = "aspirin AND stroke"
+        session.currentStep = .awaitingUserDecision
+
+        await workflow(for: session).continueWithSmartSearch()
+
+        XCTAssertEqual(AlwaysCutProtocol.requests, 2, "the retry is one request")
+        XCTAssertFalse(session.smartSearchEnabled, "not marked as tried")
+        XCTAssertEqual(session.errorMessage, SmartSearchError.queryGenerationFailed.localizedDescription)
+    }
 }

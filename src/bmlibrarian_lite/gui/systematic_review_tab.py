@@ -125,7 +125,7 @@ from datetime import UTC, datetime
 
 from .quality_filter_panel import QualityFilterPanel
 from .quality_summary import QualitySummaryWidget
-from .workers import QualityFilterWorker
+from .workers import QualityFilterWorker, answer_failure_message
 from .benchmark_dialog import BenchmarkConfirmDialog, BenchmarkProgressDialog, BenchmarkWorker
 from .quality_benchmark_dialog import (
     QualityBenchmarkConfirmDialog,
@@ -667,7 +667,7 @@ class WorkflowWorker(QThread):
                 # The error text used to be the report: checkpointed as
                 # complete, auto-saved and listed under Load Report (#263).
                 logger.exception("Report generation failed")
-                self.error.emit("report", redact_secrets(str(e)))
+                self.error.emit("report", answer_failure_message(e))
                 return
             self.step_complete.emit("report", report)
 

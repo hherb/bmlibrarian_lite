@@ -1045,8 +1045,8 @@ def _error_payload(exc: Exception) -> dict[str, Any]:
         The error message and type; for a failed search also what failed
         (``retrieval_shortfalls``) and what to do about it (``advice``); for
         a failed analysis, the same in ``analysis_shortfalls``; for an answer
-        cut off or declined, the ``advice`` alone. A failure
-        that came after an incomplete stage carries that stage's shortfalls
+        cut off or declined, the ``advice`` alone (one whose retry failed
+        typed as that failure, #842). A failure that came after an incomplete stage carries that stage's shortfalls
         too, so what was already lost is not lost again with it.
     """
     payload: dict[str, Any] = {"error": str(exc), "error_type": type(exc).__name__}
@@ -1058,6 +1058,9 @@ def _error_payload(exc: Exception) -> dict[str, Any]:
         payload["advice"] = analysis_failure_advice([exc.shortfall])
     if isinstance(exc, (TruncatedResponseError, RefusedResponseError)):
         payload["advice"] = advice_for_causes([classify_llm_exception(exc)])
+    if isinstance(exc, TruncatedResponseError) and exc.retry_failure is not None:
+        # the retry's failure, not a cut, so an agent branching on the type retries an outage (#842)
+        payload["error_type"] = type(exc.retry_failure).__name__
     carried = _carried_analysis_shortfalls(exc)
     if carried and "analysis_shortfalls" not in payload:
         payload["analysis_shortfalls"] = _analysis_shortfalls_payload(carried)

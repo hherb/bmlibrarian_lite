@@ -119,12 +119,15 @@ def _answer_text(response: LLMResponse) -> str:
     return response.content
 
 
-def _cut_error(response: LLMResponse, after: str = "") -> TruncatedResponseError:
+def _cut_error(
+    response: LLMResponse, after: str = "", retry_failure: BaseException | None = None
+) -> TruncatedResponseError:
     """The error for an answer cut at its token limit, quoting the answer (#831).
 
     Args:
         response: The cut answer.
         after: What happened after it, such as a retry that failed.
+        retry_failure: The retry's failure, when one failed (#842).
 
     Returns:
         The error, carrying the cut answer as its ``content``.
@@ -137,6 +140,7 @@ def _cut_error(response: LLMResponse, after: str = "") -> TruncatedResponseError
         f"The answer from {response.model} reached its token limit ({limit}) and is "
         f"incomplete{after}. {CUT_ANSWER_QUOTE_HEADING}\n\n{response.content}",
         content=response.content,
+        retry_failure=retry_failure,
     )
 
 
@@ -251,7 +255,9 @@ class LiteBaseAgent:
                 the retries with larger limits that were allowed (#825, #831).
                 Asked again with the same limit it is likely cut off again, so
                 a caller that retries an unreadable answer must not retry
-                this. It carries what the model wrote.
+                this. It carries what the model wrote. Raised too when a
+                retry failed, carrying why as ``retry_failure``: callers read
+                it as that failure (#842).
             RefusedResponseError: The model declined to answer; never retried
                 either.
         """
@@ -285,7 +291,8 @@ class LiteBaseAgent:
 
         Raises:
             TruncatedResponseError: The answer reached its token limit, after
-                the retries with larger limits that were allowed.
+                the retries with larger limits that were allowed, or a retry
+                failed (``retry_failure``, #842).
             RefusedResponseError: The model declined to answer: what it wrote
                 before declining is not the answer.
         """
@@ -308,8 +315,9 @@ class LiteBaseAgent:
         refusing a limit past the model's maximum is asked once with that
         maximum, the last retry; the refused request is not counted. A retry
         that raises (a timeout, an outage) raises the cut answer's
-        :class:`TruncatedResponseError`, naming that failure, so no caller
-        re-sends it as transient. One that stopped short
+        :class:`TruncatedResponseError`, naming that failure and carrying it
+        as ``retry_failure``, so callers read it as that failure (#842), not
+        as a final cut; it is not re-sent here. One that stopped short
         of its limit is not asked again: the context window ran out, and a
         larger limit does not change that. On Ollama a retry must fit the
         configured ``context_window`` beside the prompt (as the reported
@@ -329,7 +337,7 @@ class LiteBaseAgent:
 
         Raises:
             TruncatedResponseError: A retry failed; it quotes the cut answer
-                before it and names the failure.
+                before it, names the failure and carries it as ``retry_failure``.
         """
         response = self._chat_response(messages, task_id, temperature, max_tokens, json_mode)
         if response.stop_reason != STOP_REASON_MAX_TOKENS or response.max_tokens is None:
@@ -371,11 +379,11 @@ class LiteBaseAgent:
                     text_logged = True
                     continue
                 cut_answers.record(cut)
-                # still a cut, never retried as transient: a retry is one request (#831)
+                # not re-sent here, a retry is one request (#831); callers judge it by e (#842)
                 failure = f"{type(e).__name__}: {redact_secrets(str(e))}"
                 logger.warning(f"Asking {model} again with {cut.retry_max_tokens} failed ({failure})")
                 raise _cut_error(
-                    response, f"; asking again with {cut.retry_max_tokens} tokens failed ({failure})"
+                    response, f"; asking again with {cut.retry_max_tokens} tokens failed ({failure})", e
                 ) from e
             retry_cut = retry.stop_reason == STOP_REASON_MAX_TOKENS
             cut_answers.record(

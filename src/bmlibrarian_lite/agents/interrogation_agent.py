@@ -173,7 +173,12 @@ class LiteInterrogationAgent(LiteBaseAgent):
             question: Original question
 
         Returns:
-            List of alternative queries (including original)
+            List of alternative queries (including original); the question
+            alone when the answer was declined or still cut
+
+        Raises:
+            TruncatedResponseError: A cut answer's retry failed; the question
+                fails as it would on the first request's failure (#842).
         """
         try:
             messages = [
@@ -200,6 +205,8 @@ class LiteInterrogationAgent(LiteBaseAgent):
             return [question] + alternatives[:3]
 
         except (TruncatedResponseError, RefusedResponseError) as e:
+            if isinstance(e, TruncatedResponseError) and e.retry_failure is not None:
+                raise  # the retry's outage fails the question, as one on the first request does (#842)
             logger.warning(f"Query expansion gave no query ({type(e).__name__}); searching the question alone")
             return [question]
 

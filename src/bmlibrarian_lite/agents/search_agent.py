@@ -176,7 +176,8 @@ class LiteSearchAgent(LiteBaseAgent):
             The answer's text.
 
         Raises:
-            TruncatedResponseError: The answer reached its token limit.
+            TruncatedResponseError: The answer reached its token limit, or
+                a retry failed (``retry_failure``, #842).
             RefusedResponseError: The model declined to answer.
         """
         return self._chat(
@@ -197,7 +198,8 @@ class LiteSearchAgent(LiteBaseAgent):
 
         Raises:
             TruncatedResponseError: The answer reached its token limit;
-                ``content`` carries what it wrote.
+                ``content`` carries what it wrote, and ``retry_failure`` why
+                a retry failed, if one did (#842).
             RefusedResponseError: The model declined to answer.
         """
         return self._chat(

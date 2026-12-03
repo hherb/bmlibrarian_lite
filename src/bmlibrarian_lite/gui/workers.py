@@ -88,6 +88,26 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def answer_failure_message(exc: BaseException) -> str:
+    """The reader's text for a failed answer, redacted, with advice for a cut or declined one.
+
+    The advice follows the cause, so a cut answer whose retry failed gets
+    that failure's advice, not a cut's (#842).
+
+    Args:
+        exc: What asking for the answer raised.
+
+    Returns:
+        The error's text; for a cut or declined answer, advice after its own
+        sentences and before the model's quoted words (#831).
+    """
+    message = redact_secrets(str(exc))
+    if not isinstance(exc, (TruncatedResponseError, RefusedResponseError)):
+        return message
+    head, heading, quoted = message.partition(CUT_ANSWER_QUOTE_HEADING)
+    advice = advice_for_causes([classify_llm_exception(exc)])
+    return f"{head.rstrip()} {advice}\n\n{heading}{quoted}" if heading else f"{message}. {advice}"
+
 class SingleOutcome:
     """Ends a run with exactly one terminal signal, whatever happens.
 
@@ -350,16 +370,7 @@ class AnswerWorker(SingleOutcome, QThread):
             answer, sources = self.agent.ask(self.question)
         except Exception as e:
             logger.exception("Answer generation error")
-            message = redact_secrets(str(e))
-            if isinstance(e, (TruncatedResponseError, RefusedResponseError)):
-                # the advice goes before a cut answer's quote, never after the model's words (#831)
-                head, heading, quoted = message.partition(CUT_ANSWER_QUOTE_HEADING)
-                advice = advice_for_causes([classify_llm_exception(e)])
-                message = (
-                    f"{head.rstrip()} {advice}\n\n{heading}{quoted}" if heading
-                    else f"{message}. {advice}"
-                )
-            self._end(self.error, message)
+            self._end(self.error, answer_failure_message(e))
             return
         self._end(self.finished, answer, sources)
 

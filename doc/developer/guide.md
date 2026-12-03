@@ -329,8 +329,11 @@ model's maximum is refused with a 400 stating it, which the provider raises as
 On Ollama a retry must fit the configured `context_window` beside the prompt;
 with none configured there is no retry. An answer that stopped short of its
 limit ran out of context window and is not asked again. A retry that raises (a
-timeout, an outage) fails as a cut answer, naming that failure, so no caller
-re-sends it as transient. An answer still cut fails, prose included:
+timeout, an outage) fails as a cut answer, naming that failure and carrying it
+as `retry_failure`; the agent does not send it again. Callers read it as that failure,
+never as a final cut (#842): `classify_llm_exception` classifies the failure,
+smart search reports a request that failed, the query expansion raises. An
+answer still cut fails, prose included:
 `TruncatedResponseError` names the limit and quotes the answer, and no part of
 it is read as the answer (smart search runs none of its queries, the query
 expansion adds none). Every cut answer is logged with its text and goes to the
@@ -385,11 +388,12 @@ class CustomAgent(LiteBaseAgent):
 ```
 
 `_chat` raises `TruncatedResponseError` when the answer reaches its token
-limit, after its retries: use it for answers code parses. Text the reader
-reads as written goes through `_chat_prose`, which raises it too (#831): a cut
-answer is never shown as prose. Both raise `RefusedResponseError` when the
-model declines (`MODEL_REFUSED`, never retried); a declined answer is never
-kept as prose.
+limit, after its retries, or when a retry failed (then `retry_failure` holds
+why, and callers read it as that failure, #842): use it for answers code
+parses. Text the reader reads as written goes through `_chat_prose`, which
+raises it too (#831): a cut answer is never shown as prose. Both raise
+`RefusedResponseError` when the model declines (`MODEL_REFUSED`, never
+retried); a declined answer is never kept as prose.
 
 Available agents:
 Each agent sets `TASK_ID` (for example `"document_scoring"`), which selects

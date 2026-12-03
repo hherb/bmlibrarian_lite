@@ -536,6 +536,32 @@ class FactCheckWorkflowSearchFailureTest {
     }
 
     @Test
+    fun `a cut alternative-query answer whose retry failed leaves smart search available (#842)`() = runTest {
+        holdSession(SearchProvider.PUBMED)
+        coEvery { documentRepository.getDocumentCount(SESSION_ID) } returns 0
+        pubMedFailsWith(429)
+        pubMedFinds("1") { it == "aspirin" }
+        coEvery { llmService.generateAlternativeQueries(any(), any(), any(), any(), any(), any(), any(), any(), any()) } returns
+            Result.failure(
+                LLMError.TruncatedResponseError(
+                    "cut; asking again failed", 2048, 2048, "[{\"concepts\": [",
+                    retryFailure = LLMError.NetworkError("unreachable")
+                )
+            )
+
+        workflow.resumeSession(SESSION_ID, smartSearchConfig())
+
+        // An outage, not a long answer: told as a request that failed, not marked as tried
+        assertEquals(
+            "Alternative searches could not be run: the language model could not propose alternative queries. " +
+                "Check the model and its API key in Settings, then try again.",
+            workflow.searchFailureMessage.value
+        )
+        coVerify(exactly = 0) { sessionRepository.updateSmartSearchState(any(), true, any(), any()) }
+        assertTrue("got ${workflow.state.value}", workflow.state.value is WorkflowState.Completed)
+    }
+
+    @Test
     fun `more evidence whose alternative-query answers never hold a usable query keeps the report and says why`() = runTest {
         holdSession(SearchProvider.PUBMED)
         stored = stored.copy(workflowStep = WorkflowStep.COMPLETED)
@@ -714,7 +740,7 @@ class FactCheckWorkflowSearchFailureTest {
         // of the model's query (#843)
         for (failed in listOf(
             LLMError.NetworkError("unreachable"),
-            LLMError.TruncatedResponseError("cut; asking again failed", 2048, 2048, "{\"concepts\":", retryFailed = true)
+            LLMError.TruncatedResponseError("cut; asking again failed", 2048, 2048, "{\"concepts\":", retryFailure = LLMError.ServerError("HTTP 503", 503))
         )) {
             coEvery { llmService.convertToStructuredQuery(any(), any(), any(), any(), any()) } returns Result.failure(failed)
             workflow.resumeSession(OTHER_SESSION_ID, config(SearchProvider.PUBMED))

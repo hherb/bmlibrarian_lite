@@ -157,20 +157,19 @@ have landed):
   cut answer's retry and an empty or refused reply (`LLMResult.holdsAnswer`
   false) included; a request stating none records no row.
 - **A cut answer is asked again with larger limits** (#825/#831 desktop PR
-  #838; apps #822, #831 PR #841): only one that generated its whole limit;
-  up to three retries (2×, 4×, 8×), each one request, never backed off; usage
-  is every request's. Capped only by the model: a 400 stating the maximum
-  (the wordings read are in `doc/developer/guide.md`; probed 2026-11-26,
-  Mistral/Groq not) asks the same attempt again within M. Ollama: desktop
-  only within a configured `context_window`; apps
-  `ollamaMaxNumCtx` less the prompt. **Still cut, or a retry failed, every
-  caller fails** with the cut error quoting the text (desktop
-  `TruncatedResponseError`; iOS `LLMError.cut`; Android
-  `LLMError.TruncatedResponseError`); the apps name a failed retry by status
-  or type only, never the provider's text, the desktop quotes it redacted.
-  Each cut is logged with its text; the desktop
-  also writes a `cut_answers` row per try. Desktop: past 8192 Anthropic
-  streams; never through `_chat_response` (benchmarks keep fixed limits). Apps:
+  #838; apps #822, #831 PR #841): only one that generated its whole limit; up
+  to three retries (2×, 4×, 8×), each one request, never backed off; usage is
+  every request's. Capped only by the model: a 400 stating the maximum (the
+  wordings read are in `doc/developer/guide.md`; probed 2026-11-26,
+  Mistral/Groq not) asks the same attempt again within M. Ollama: desktop only
+  within a configured `context_window`; apps `ollamaMaxNumCtx` less the
+  prompt. **Still cut, or a retry failed, every caller fails** with the cut
+  error quoting the text (desktop `TruncatedResponseError`; iOS
+  `LLMError.cut`; Android `LLMError.TruncatedResponseError`); the apps name a
+  failed retry by status or type only, never the provider's text, the desktop
+  quotes it redacted. Each cut is logged with its text; the desktop also
+  writes a `cut_answers` row per try. Desktop: past 8192 Anthropic streams;
+  never through `_chat_response` (benchmarks keep fixed limits). Apps:
   timeouts × ⌈limit/8192⌉ (iOS a session per timeout, Android an OkHttp
   interceptor reading a Retrofit `@Tag`); the connection test passes
   `retryingCut: false` (its text is returned, a textless cut fails). Android's
@@ -180,25 +179,28 @@ have landed):
   the claim itself, Android's `ResponseParser.claimQuery` since #840, in each
   provider's syntax: Android builds Europe PMC's itself, iOS quotes
   `PubMedFilters.clinicalPublicationFilter`'s types so `QueryTranslator` maps
-  them); a failed request or a refusal fails the run on the apps. **The
-  reader is told the claim was searched** (#843): the initial query's record
-  carries `claimSearched` (the session's JSON log, no migration; in memory
-  until the search records it) and the notice is read from that log
+  them); a failed request or a refusal fails the run on the apps. **The reader
+  is told the claim was searched** (#843): the initial query's record carries
+  `claimSearched` (the session's JSON log, no migration; in memory until the
+  search records it) and the notice is read from that log
   (`SearchQueryLog.claimSearchedNotice`), so history and the iOS PDF show it;
   Android lists queries on the fact-check screen only. **An answer with no
-  search term is unusable too**, as on the desktop: built, it was the
-  abstract filter alone. A cut answer whose retry failed fails the
-  conversion instead (`retryFailed` on both apps' cut error), so an outage is
-  not told as a missing query. Open: the other stages still read a failed
-  retry as a final cut (#842).
-  Smart search runs none of a cut answer's queries and
-  marks itself tried (iOS `SmartSearchError.cutOff`, Android
-  `SmartSearchOutcome.CutOff`). **OpenAI is sent `max_completion_tokens`** on
-  both apps: gpt-5.x answers 400 to `max_tokens`. **A refusal**
-  (`refusal`/`content_filter`) fails as `LLMError.refused`/`RefusedError`,
-  never retried, a retry's too (#819); the HyDE prompts ask for no invented
-  numbers. iOS does not record a cut or refused reply's tokens in the budget
-  (deferred: #834).
+  search term is unusable too**, as on the desktop: built, it was the abstract
+  filter alone. A cut answer whose retry failed fails the conversion instead
+  (`retryFailed` on both apps' cut error), so an outage is not told as a
+  missing query. **A failed retry is that failure, never a final cut** (#842,
+  all three): the desktop's `retry_failure` and Android's `retryFailure` hold
+  the failure, iOS's `retryFailed` only flags it; the desktop classifies by it
+  (retryable outage, outage advice), Android's `isRetryableError` judges by it
+  (and now by an `LLMError`'s type before its message), smart search reports a
+  failed request and stays untried, the desktop's query expansion raises.
+  Smart search runs none of a cut answer's queries and marks itself tried (iOS
+  `SmartSearchError.cutOff`, Android `SmartSearchOutcome.CutOff`). **OpenAI is
+  sent `max_completion_tokens`** on both apps: gpt-5.x answers 400 to
+  `max_tokens`. **A refusal** (`refusal`/`content_filter`) fails as
+  `LLMError.refused`/`RefusedError`, never retried, a retry's too (#819); the
+  HyDE prompts ask for no invented numbers. iOS does not record a cut or
+  refused reply's tokens in the budget (deferred: #834).
 - **Every search query a fact check ran** (apps, PR #810): `SearchQueryLog`,
   Android Room 11 → 12; not yet seen on a device or simulator.
 - **Strict service JSON** (#781, #784): every service's JSON but esearch is
@@ -353,13 +355,8 @@ Open issues by family; each issue carries the detail. None blocks another.
   `doc/cross_platform/analysis_failure_reporting.md`**, now several rules
   longer (#302–#304, #306, #307, #310, #315). Both run the same pipeline with the
   same shape. The largest remaining slice of this family.
-- Python, lodged by PRs #366 and #375: **#369** a cancel reported as a
-  failure; **#371** model-path 5xx advice blames the connection; **#367** the
-  quality filter has no caller; **#368** `TransparencyResult` mutable;
-  **#370** Android has no version comparison; **#378** a newer build's row is
-  not re-read before saving; **#380** newer-build vs damaged rows; **#381** a
-  store error stops queueing; **#382** COI migration and non-UTF-8 text;
-  **#376** one skeleton for the passes; **#377** count missing documents.
+- Python, lodged by PRs #366 and #375: #367–#371, #376–#378, #380–#382
+  (each issue says what).
 - Python, the rest of what PR #358 and PR #365 lodged: **#362** a DOI-only
   document never asks PubMed for the statement it reports as unavailable —
   PR #365 reports that honestly rather than fixing it; **#350** the download
@@ -375,26 +372,17 @@ Open issues by family; each issue carries the detail. None blocks another.
   document's good score under latest-wins, and the Scored column does not show
   it (a cancelled re-score also leaves an empty checkpoint).
 - Python, lodged by PRs #329 and #333: **#330** `also_failed_text` puts raw
-  provider text (possibly a credential) in six reader-facing places (golden
-  rule 13: ask first); **#331** a stored quality benchmark has no reader;
-  **#334** `WorkflowWorker` reports a cancel as `finished`; **#335** a storage
-  failure is advised as a provider one; **#336** a failed pass does not say
-  how far it got; **#337** `_run_once` reports a cancel as an error; **#338**
-  the contract sweep checks inheritance, not use; **#339** `PassOutcome`
-  type cleanups; **#340** a cancelled re-run drops its search shortfalls.
+  provider text in six reader-facing places (golden rule 13: ask first);
+  #331, #334, #335, #336, #337, #338, #339, #340 (each issue says what).
 - **#319** the review's quality filter records a failed classification as an
   "unknown" design, which `passes_filter()` then decides on (what the filter
   does with such a document is a maintainer decision).
-- **#322** the quality parsers invent a 0.5 confidence that the benchmark
-  averages and ranks by; **#323** "other" is scored as tier 0 in tier
-  comparisons (wants a decision, and cross-platform).
+- **#322** an invented 0.5 quality confidence; **#323** "other" scored as tier 0 (a decision).
 - **#318** make "a failure is not a score" a type invariant rather than a
   convention (`ScoredDocument` accepts 0; storage getters return the older form
   as a judgement; mutable `CitationOutcome.citations`).
-- Python, lodged by PR #305: **#308** the Interrogation paywall flow;
-  **#309** three abstract fallbacks misstate their cause; **#311** raw
-  provider text in the PDF and OpenAthens dialogs; **#312** a restore's
-  documents span every run, and the checkpoint keeps no quality filter.
+- Python, lodged by PR #305: #308, #309, **#311** (raw provider text in the
+  PDF and OpenAthens dialogs), #312.
 - Older: **#258** the search
   merge drops a distinct article whose title differs by a number, as
   "duplicates removed"; **#259** Python full-text discovery reports an
@@ -506,7 +494,5 @@ page. Also **#244** (`bmll -v`), **#245** (`--api-key` only).
   an absolute baseline count**: the mypy total differs between macOS and the
   Linux runner and drifts with every commit.
 
-### Xcode Cloud contract (macOS ships from the multiplatform project)
-
-Archived from a **fresh clone** (`xcode-project-guards.yml` keeps package references in-repo, the
-scheme shared): clone, then `xcodebuild … 'platform=macOS' CODE_SIGNING_ALLOWED=NO archive`.
+- **Xcode Cloud contract:** macOS archives from a **fresh clone** (`xcode-project-guards.yml` keeps package
+  references in-repo, the scheme shared): `xcodebuild … 'platform=macOS' CODE_SIGNING_ALLOWED=NO archive`.

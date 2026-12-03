@@ -13,10 +13,11 @@ The rules are the apps' (iOS/macOS's ``executeSmartSearch``) and the
   no usable query, or only queries already run (or the question's own), is
   asked for again up to ``SMART_SEARCH_MAX_QUERY_RETRIES`` more times, each a
   paid call; the apps search a repeat again, the desktop never does. A
-  request that failed, an answer the model declined, or an answer cut off at
-  its token limit (asked again, it is likely cut off again, each time paid),
-  stops the round; no query of an answer still cut is searched (#831). None
-  of these is a source's failure, so none records a shortfall.
+  request that failed (a cut answer's failed retry among them, #842), an
+  answer the model declined, or an answer cut off at its token limit (asked
+  again, it is likely cut off again, each time paid), stops the round; no
+  query of an answer still cut is searched (#831). None of these is a
+  source's failure, so none records a shortfall.
 - Each query is searched with the configured provider. Once the round ends,
   a query is kept as run unless a source could not answer it and it found
   nothing new: a later round may ask it again. Kept at the end, so a round
@@ -176,7 +177,8 @@ class SmartSearcher(Protocol):
 
         Raises:
             TruncatedResponseError: The answer reached its token limit;
-                ``content`` carries what it wrote.
+                ``content`` carries what it wrote, and ``retry_failure`` why
+                a retry failed, if one did (#842).
             RefusedResponseError: The model declined to answer.
         """
         ...
@@ -304,6 +306,8 @@ def generate_alternative_queries(
         try:
             answer = searcher.ask(prompt)
         except TruncatedResponseError as e:
+            if e.retry_failure is not None:  # the retry's outage, not a long answer (#842)
+                raise _not_asked(e.retry_failure) from e
             logger.warning("%s", e)  # our own text and the model's, never the provider's
             text = f"{EARLIER_REPEATS_TEXT} {ANSWER_CUT_OFF_TEXT}" if only_repeats else ANSWER_CUT_OFF_TEXT
             raise SmartSearchError(text) from e
@@ -311,10 +315,7 @@ def generate_alternative_queries(
             logger.warning("%s", e)
             raise SmartSearchError(ANSWER_REFUSED_TEXT) from e
         except Exception as e:
-            # the type only: provider text can carry a credential (#330)
-            logger.warning("Alternative queries could not be asked for (%s)", type(e).__name__)
-            cause = failure_cause_text(classify_analysis_exception(e))
-            raise SmartSearchError(f"{QUERY_GENERATION_FAILED_TEXT} {cause}") from e
+            raise _not_asked(e) from e
         usable = parse_alternative_queries(answer)
         queries = [q for q in usable if q.query not in run_before]
         if queries:
@@ -322,6 +323,21 @@ def generate_alternative_queries(
         only_repeats = only_repeats or bool(usable)
         logger.warning("The model's answer held no usable alternative query not already run")
     raise SmartSearchError(ONLY_REPEATS_TEXT if only_repeats else NO_USABLE_QUERY_TEXT)
+
+
+def _not_asked(failure: BaseException) -> SmartSearchError:
+    """The error for a request for alternative queries that failed, logged by type.
+
+    Args:
+        failure: Why the request failed.
+
+    Returns:
+        The error, naming the failure's cause.
+    """
+    # the type only: provider text can carry a credential (#330)
+    logger.warning("Alternative queries could not be asked for (%s)", type(failure).__name__)
+    cause = failure_cause_text(classify_analysis_exception(failure))
+    return SmartSearchError(f"{QUERY_GENERATION_FAILED_TEXT} {cause}")
 
 
 def run_smart_search(
