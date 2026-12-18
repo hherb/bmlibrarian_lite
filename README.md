@@ -39,8 +39,10 @@ The three platforms implement the same algorithms, pinned to shared contract fil
 - **Audit trail**: what became of every document (accepted, rejected with the model's reason, not scored, could not be scored, left out as retracted), the queries and the citations, live during a run.
 - **Document interrogation**: chat with a paper, a PDF or a text file, answered from its text.
 - **Multi-model benchmarking** of relevance scoring and study classification: agreement matrices, score distributions, cost and latency.
+- **MANTA shadow stage** (optional, off by default): with `manta.url` set to a local [MANTA-4B server](tools/manta_server/README.md), every paper the LLM scores is also judged by MANTA in the background, and both are stored for comparison. Nothing the reader sees changes, and scoring never waits for MANTA. Localhost only.
 - **MCP server** exposing the fact-checker to Claude Desktop, Claude Code or any [MCP](https://modelcontextprotocol.io/) client.
-- **LLM providers**: Anthropic Claude or Ollama, chosen per task (query conversion, scoring, citations, report, Q&A and the rest).
+- **LLM providers**: Anthropic Claude (Claude Sonnet 5.5 by default) or Ollama, chosen per task (query conversion, scoring, citations, report, Q&A and the rest).
+- **Cut answers are asked again**: an answer that reaches its token limit (a thinking model can spend it on thinking) is asked again up to three times, each with twice the last limit. One still cut off fails with an error that names the limit and quotes the answer; no part of it is used. A declined answer is not asked again.
 - **Polite networking**: every request to PubMed, Europe PMC and the full-text services is paced per host and honours `Retry-After`.
 
 ### iOS, macOS and Android apps
@@ -51,13 +53,16 @@ A medical fact-checker built on the same workflow: enter a claim, get scored pap
 - **Retraction checking** with the same sources as the desktop, decided by bmlib's Rust core (through UniFFI); retracted papers are left out before scoring.
 - **Study transparency analysis** with risk badges, detail views and explained ratings.
 - **Smart search**, **Find More Evidence**, **New Question**, **Retry Full Text** and **Upload Full Text** on each paper card.
+- **Every search query a fact check ran** is listed (the converted claim, smart search's alternatives, another provider's after *Find More Evidence*), each with the documents it added, how many were relevant, how many are not scored yet and how many matches its source reported.
+- **Cut answers are asked again** up to three times with twice the last limit, as on the desktop; one still cut off fails, quoted.
 - **Full-text chain**: Europe PMC XML → PMC's open-access bucket → Europe PMC PDF → Elsevier (with your key) → Unpaywall → OpenAlex → CORE (with your key) → the DOI link, with title-checked PDFs, JATS rendering and optional full-text citations for papers scored 4–5.
 - **Dual scoring**: on-device embedding similarity (Apple NLEmbedding; a Universal Sentence Encoder model on Android) alongside the LLM score, with HyDE.
 - **Parallel scoring and citation extraction** with checkpointing, so an interrupted run resumes.
 - **Hybrid search**: PubMed, Europe PMC, or both with deduplication.
 - **Budget controls**: per-run and monthly spending limits with live cost tracking.
 - **PDF export** of reports, and a **history** of past sessions.
-- **iOS/macOS** (iOS 17, macOS 14 or later): optional iCloud sync, background processing on iOS, and a macOS layout for large screens. **Android**: 8.0 (API 26) or later, 64-bit devices.
+- **macOS only**: a **paper library** shared with other apps such as StudyAnalyzer (*Settings → Library*: choose a folder, move the app's papers into it, switch to another, stop using it, remove papers by hand); **Open in StudyAnalyzer** from the full-text viewer; and the **MANTA shadow stage** (*Settings → LLM → MANTA server URL*, localhost only).
+- **iOS/macOS** (1.9.1; iOS 17, macOS 14 or later): optional iCloud sync, background processing on iOS, and a macOS layout for large screens. **Android** (1.9.0): 8.0 (API 26) or later, 64-bit devices.
 
 ## Quick start (desktop)
 
@@ -162,24 +167,25 @@ Desktop settings live in `~/.bmlibrarian_lite/config.json` and are easiest to ch
 {
   "models": {
     "default_provider": "anthropic",
-    "default_model": "claude-sonnet-4-6",
+    "default_model": "claude-sonnet-5-5",
     "tasks": {
       "document_scoring": { "provider": "ollama", "model": "llama3.2" },
       "citation_extraction": { "provider": "ollama", "model": "llama3.2", "context_window": 32768 }
     }
   },
   "pubmed": { "email": "your@email.com" },
-  "search": { "search_provider": "pubmed", "max_results": 100 }
+  "search": { "search_provider": "pubmed", "max_results": 100 },
+  "manta": { "url": "" }
 }
 ```
 
-Task IDs include `query_conversion`, `document_scoring`, `citation_extraction`, `report_generation`, `query_expansion`, `document_qa`, `document_summary`, `study_classification` and `quality_assessment`. For Ollama, set `context_window` for long documents (it is sent as `num_ctx`). The full reference is in the [user guide](doc/user/guide.md#settings).
+Task IDs include `query_conversion`, `document_scoring`, `citation_extraction`, `report_generation`, `query_expansion`, `document_qa`, `document_summary`, `study_classification` and `quality_assessment`. For Ollama, set `context_window` for long documents (it is sent as `num_ctx`); without one, an Ollama answer cut off at its token limit is not asked again. Claude is sent no temperature, so the temperature applies to Ollama only. `manta.url` (for example `http://127.0.0.1:8765`) turns on the MANTA shadow stage; it is the one setting not in the GUI. The full reference is in the [user guide](doc/user/guide.md#settings).
 
 ### Where data is kept
 
 | Path | Contents |
 |------|----------|
-| `~/.bmlibrarian_lite/metadata.db` | Documents, embeddings, runs, scores, citations, transparency and retraction checks, uploads |
+| `~/.bmlibrarian_lite/metadata.db` | Documents, embeddings, runs, scores, citations, transparency and retraction checks, uploads, cut answers, MANTA judgements |
 | `~/.bmlibrarian_lite/retraction_watch.db` | Local copy of Retraction Watch's database (refreshed when over five weeks old) |
 | `~/.bmlibrarian_lite/config.json`, `.env` | Settings and optional environment variables |
 | `~/knowledgebase/pdf/`, `~/knowledgebase/fulltext/` | Downloaded PDFs and full texts as Markdown |
@@ -210,7 +216,7 @@ The embedding model (BAAI/bge-small-en-v1.5, about 100 MB) is downloaded on firs
 | **Fact-checking** | Statement fact-checker, PaperChecker for abstracts | Systematic review; MCP `fact_check_claim` | Claim → verdict report | Claim → verdict report |
 | **Document Q&A** | Yes | Yes | — | — |
 | **Audit** | Audit trail and multi-reviewer validation GUI | Audit trail of every document | Per-session history | Per-session history |
-| **Model benchmarking** | Yes | Yes (relevance and classification) | — | — |
+| **Model benchmarking** | Yes | Yes (relevance and classification); MANTA shadow | MANTA shadow (macOS) | — |
 | **MCP server** | — | Yes | — | — |
 | **Report export** | Markdown, PDF, JSON | Markdown | PDF | PDF |
 | **Budget limits** | — | Token and cost display | Per-run and monthly | Per-run and monthly |
@@ -225,6 +231,7 @@ The embedding model (BAAI/bge-small-en-v1.5, about 100 MB) is downloaded on firs
 - [CHANGELOG.md](CHANGELOG.md): release history
 - [Developer guide](doc/developer/guide.md): architecture, code style, release process
 - [Retraction checking](doc/developer/retraction_checking.md), [browser rescue](doc/developer/browser_rescue.md), [PubMed and Europe PMC](doc/developer/europepmc_and_pubmed.md)
+- [MANTA server](tools/manta_server/README.md): setting up and running the local MANTA-4B server, and its comparison report; [MANTA benchmark](doc/developer/manta_benchmark/README.md): MANTA-4B against the app's Claude agents on relevance and study design
 - [Cross-platform specifications](doc/cross_platform/): full-text retrieval, hybrid search, JATS parsing, parallel processing, request pacing, failure reporting, and the parity contracts
 - [ROADMAP.md](ROADMAP.md): planned work
 - [`doc/llm/`](doc/llm/): coding standards (`golden_rules.md` for Python, `general_golden_rules.md` for Swift/Kotlin) and the database schema

@@ -125,7 +125,10 @@ and `document_qa`; configure their limits separately if needed. A missing or
 long prompts and may silently truncate them. This setting does not detect
 server-side truncation or resize the context automatically. Changing the
 context size can reload the model, so prefer a stable value for each task.
-Anthropic requests are unaffected.
+Anthropic requests are unaffected. An Ollama answer cut off at its token
+limit is asked again with a larger limit only within the `context_window` set
+for its task; without one, it is not asked again (see
+[When the AI Cannot Read What Was Found](#when-the-ai-cannot-read-what-was-found)).
 
 ### PubMed Email and API Key (recommended)
 
@@ -217,9 +220,10 @@ A database that cannot be reached is never reported as one with no articles.
 - **Part of the search failed** (one of two providers, or a batch of records): the review continues on what was retrieved. A warning appears under Progress, the report opens with an **Incomplete search** notice, and its Methodology section lists what is missing and why.
 - **Research Questions → search for more documents** keeps going past a batch of records it could not fetch, and stops at a page of results it could not retrieve. It hands the documents it found to the review with what is missing, so that review's report opens with the same notice. If the failures leave it with no new document, it shows an error with what to do next.
 - **A smart-search round that could not run** (the model's answers held no
-  usable query, or it declined) is not a failed search: the review goes on
-  with what it has, and the Progress area says why no alternative search
-  ran.
+  usable query, it declined, or its answer was still cut off at its length
+  limit) is not a failed search: the review goes on with what it has, and the
+  Progress area says why no alternative search ran. None of a cut answer's
+  queries is searched.
 
 ### When the AI Cannot Read What Was Found
 
@@ -244,6 +248,26 @@ relevant in it.
 - **A report that could not be generated is not saved.** The review ends with
   an error in the report step, and nothing is added to the report folder or
   offered under Load Report.
+- **An answer cut off at its token limit is asked again.** A model that
+  thinks before it answers (Claude Haiku 5.5, for example) can use up its
+  limit on thinking. Such an answer is asked again up to three times, each
+  time with twice the last limit, never past what the model can produce. An
+  answer that stopped short of its limit ran out of context window, which a
+  larger limit would not change, so it is not asked again.
+- **An answer still cut off is never used in part.** The step fails with an
+  error that names the limit and quotes the cut answer, which usually shows
+  why it ran so long: a model repeating itself, a prompt that invites a long
+  answer, or thinking that never ends. A score cut off makes its document one
+  that could not be scored, and citations cut off make it one that could not
+  be read. A report cut off ends the review with an error; the dialog keeps
+  the cut answer under *Show Details*. A query conversion cut off is not
+  used: the question is searched with a query built from its keywords, and
+  the Queries tab shows it. If asking again fails (the provider unreachable,
+  a timeout), the error names that failure first. Every cut answer is logged
+  with its text and recorded in the `cut_answers` table of `metadata.db`,
+  one row per try.
+- **An answer the model declined** ("The model declined to answer") is never
+  asked again. Another model may answer what this one declined.
 
 ### Retracted Papers
 
@@ -776,6 +800,13 @@ document:
 - **Wrong PDF**: When the PDF loaded is not the paper you asked for, **Wrong
   PDF** deletes it, or deletes it and tries again.
 - **Save** exports the conversation as JSON or Markdown.
+- **A failed answer** says why. An answer cut off at its token limit is
+  asked again with larger limits first; one still cut off gives its advice
+  before quoting the cut answer. A question is searched in the document with
+  two or three rephrasings the model suggests. When that suggestion is
+  declined or cut off, the question alone is searched; when it fails for any
+  other reason (the provider unreachable, say), the question fails with that
+  reason.
 
 ### Walled PDFs in Document Interrogation
 
@@ -843,6 +874,44 @@ to 5. An answer that declines to score, gives 0, or scores on another scale
 (such as "10/10") is retried, and if it never gives a score it is counted as
 a failure, not as a score of 1.
 
+A model's token limit is part of how a benchmark identifies it. Scoring now
+defaults to 2048 tokens, so a benchmark run after an upgrade lists each
+model as a new evaluator, beside its results from earlier runs.
+
+### The MANTA Shadow Stage
+
+[MANTA-4B](https://huggingface.co/gevaertlab/MANTA-4B) is a classifier that
+judges how relevant a paper is to a question, and what study design it
+reports. To compare it with the LLM on your own reviews, run the stand-alone
+MANTA server on this computer (see `tools/manta_server/README.md` in the
+repository) and set its address in `~/.bmlibrarian_lite/config.json`:
+
+```json
+{
+  "manta": { "url": "http://127.0.0.1:8765" }
+}
+```
+
+There is no setting for it in the Settings dialog. Empty, the default, means
+off. Only a localhost address (`127.0.0.1` or `localhost`) is accepted; any
+other is ignored, and the log says so.
+
+With it on, every paper the LLM scores is also sent to the MANTA server in the
+background: the question, the paper's title, abstract and identifiers, and
+its PubMed indexing. MANTA's judgement, or why there was none (the server
+could not be reached, or it failed), is stored per paper in the
+`manta_judgements` table of `metadata.db`, and the LLM's score is posted back
+to the server as the reference. Nothing you see changes: scoring never waits
+for MANTA and never fails because of it, and reports are written from the
+LLM's scores alone. Papers still waiting when the app closes are not judged;
+the log says how many.
+
+The server keeps its own ledger of judgements and references.
+`python manta_server.py report` prints the comparison: the papers MANTA would
+have screened out wrongly, and design agreement with the LLM and with
+PubMed's indexing. How MANTA-4B did on a fixed benchmark is in
+`doc/developer/manta_benchmark/README.md`.
+
 ## The MCP Server
 
 BMLibrarian Lite includes a [Model Context Protocol](https://modelcontextprotocol.io)
@@ -891,6 +960,13 @@ seconds. If a provider does not answer, its status line says so ("Could not
 load the model list…"), and the lists offer built-in models, which may not
 match what the provider has now. Press **Test Connection** to ask again.
 
+Claude is sent no temperature, which the Anthropic library and Claude's
+newest models do not accept: Claude samples at the API's defaults, and a
+temperature you set applies to Ollama only. The default Claude model is
+Claude Sonnet 5.5 (`claude-sonnet-5-5`). A setting that names a retired
+Claude model (such as `claude-sonnet-4-20250514`) is sent to the current
+model of the same family, and the log says so.
+
 ### Configuration File
 
 Settings are stored in `~/.bmlibrarian_lite/config.json`, readable by you
@@ -900,7 +976,7 @@ alone. An abridged example:
 {
   "models": {
     "default_provider": "anthropic",
-    "default_model": "claude-sonnet-4-20250514",
+    "default_model": "claude-sonnet-5-5",
     "default_temperature": 0.3,
     "default_max_tokens": 4096,
     "tasks": {}
@@ -919,6 +995,9 @@ alone. An abridged example:
     "browser_rescue_hidden": true,
     "citations_from_full_text": false,
     "full_text_min_score": 4
+  },
+  "manta": {
+    "url": ""
   },
   "openathens": {
     "enabled": false,
@@ -941,7 +1020,17 @@ alone. An abridged example:
 The file also holds the `benchmark`, `parallel` and `transparency` sections,
 and your keys (`pubmed.api_key`, `discovery.core_api_key`,
 `discovery.elsevier_api_key`, `discovery.elsevier_insttoken`) when you enter
-them in the settings. Prefer the Settings dialog to editing the file by hand.
+them in the settings. Prefer the Settings dialog to editing the file by hand;
+`manta.url` (see [The MANTA Shadow Stage](#the-manta-shadow-stage)) is the
+one setting the dialog does not offer.
+
+Each task has its own token limit: 2048 for a score, a query or a study-design
+classification, 4096 for citations, alternative queries and a quality
+assessment, and 8192 for a report. Scoring and citation extraction use a
+`max_tokens` set for their task under `models.tasks`; the other calls use
+these limits. A thinking model's thinking counts against the limit, and only
+the tokens generated are billed. On Ollama the limit is sent as
+`num_predict`.
 
 ## CLI Commands
 
@@ -954,10 +1043,10 @@ bmll gui
 # Show storage statistics (--json for machine-readable output)
 bmll stats
 
-# Validate configuration
-bmll validate --verbose
+# Validate configuration (-v, before the command, also prints the main settings)
+bmll -v validate
 
-# Show current configuration
+# Show current configuration (--json for machine-readable output)
 bmll config --json
 
 # Clear all stored data (asks for confirmation; -f skips it)
@@ -968,7 +1057,14 @@ bmll keep-pdf <path to the .pdf.mismatch file>
 
 # Refresh the local Retraction Watch copy
 bmll retractions-update
+
+# Print the version
+bmll --version
 ```
+
+`-v` (`--verbose`) is an option of `bmll` itself, so it goes before the
+command; it also turns on debug logging. `bmlibrarian-lite` is another name
+for `bmll`.
 
 `bmll retractions-update` exits 0 only when it built a new copy; otherwise it
 says which copy is kept and how current it is.
@@ -990,7 +1086,9 @@ In the data folder, `~/.bmlibrarian_lite/` by default:
 - **`config.json`**: your settings
 - **`metadata.db`** (SQLite): documents, embeddings (via sqlite-vec), search
   sessions, review checkpoints, scores, citations, transparency results,
-  retraction checks, uploaded full texts and the walled-PDF queue
+  retraction checks, uploaded full texts, the walled-PDF queue, the answers
+  cut off at their token limit (`cut_answers`) and, when the MANTA shadow
+  stage is on, MANTA's judgements (`manta_judgements`)
 - **`retraction_watch.db`**: the local copy of Retraction Watch's database
 - **`browser_profile/`**: the built-in browser's cookies and cache
 - **`.env`**: optional environment variables, loaded at start-up
@@ -1009,8 +1107,26 @@ The embedding model (about 100 MB) is downloaded on first use and cached.
 
 BMLibrarian Lite is also available as native mobile and desktop apps:
 
-- **iOS** and **macOS**: Native SwiftUI apps with iCloud sync, transparency analysis, retraction checking, parallel processing, and full-text access
-- **Android**: Native Kotlin/Compose app with transparency analysis, retraction checking, parallel processing, and full-text access
+- **iOS** and **macOS** (1.9.1): Native SwiftUI apps with iCloud sync, transparency analysis, retraction checking, parallel processing, and full-text access
+- **Android** (1.9.0): Native Kotlin/Compose app with transparency analysis, retraction checking, parallel processing, and full-text access
+
+Newer in the apps:
+
+- **Every search query a fact check ran is listed**, with how many documents
+  each added, how many of those were relevant, how many are not scored yet,
+  and how many matches its source reported. Tap the query, or *Show all*, to
+  unfold the list. On iOS and macOS it is on the fact-check, report and
+  history screens and in printed and PDF reports; on Android, on the
+  fact-check screen.
+- **A cut answer is asked again** up to three times with twice the last
+  limit, and one still cut off fails with the limit named and the answer
+  quoted, as on the desktop. A refused answer is not asked again.
+- **macOS only**: a paper library shared with other apps such as
+  StudyAnalyzer (*Settings → Library*: choose a folder, move the app's papers
+  into it, switch to another, stop using it, or remove papers from it by
+  hand); **Open in StudyAnalyzer** in the full-text viewer, when StudyAnalyzer
+  is installed; and the MANTA shadow stage (*Settings → LLM → MANTA server
+  URL*, localhost only, off by default).
 
 These apps share the same core algorithms (documented in `doc/cross_platform/`)
 but use platform-native storage and ML capabilities. iOS and macOS share code
@@ -1045,8 +1161,8 @@ status by the same rule.
 ### Common Issues
 
 **Installation fails while fetching bmlib**
-- An installation from source fetches bmlib from GitHub: make sure `git` is
-  installed and GitHub is reachable
+- bmlib comes from PyPI with the other dependencies: make sure PyPI is
+  reachable, and that your Python is 3.12 or newer
 
 **"API key not set" error**
 - Ensure `ANTHROPIC_API_KEY` is set in your environment
@@ -1072,6 +1188,19 @@ status by the same rule.
 **A PDF was set aside as `.mismatch`**
 - If it really is the article, run `bmll keep-pdf <path>` (see
   [Every PDF Is Checked Against Its Article's Title](#every-pdf-is-checked-against-its-articles-title))
+
+**An error says an answer "reached its token limit"**
+- The answer was asked again with larger limits and was still cut off. Read
+  the quoted answer (under *Show Details* for a report): a model repeating
+  itself or thinking without end usually shows there
+- Try another model for that task under Settings → Tasks
+- On Ollama, set a `context_window` for the task (see
+  [Option B: Ollama](#option-b-ollama-local)); without one, a cut answer is
+  not asked again
+
+**A lower temperature makes no difference with Claude**
+- Claude is sent no temperature; it applies to Ollama only (see
+  [Settings](#settings))
 
 **Quality badges not appearing**
 - Ensure quality filtering is enabled in Settings
