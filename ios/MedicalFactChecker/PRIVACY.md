@@ -1,7 +1,7 @@
 # Privacy Policy
 
 **Medical Fact Checker** for iPhone, iPad, Mac and Android  
-Last Updated: 15 November 2026
+Last Updated: 18 December 2026
 
 ## Overview
 
@@ -23,7 +23,8 @@ Medical Fact Checker is developed by Dr Horst Herb. It has no servers and no use
 - **App settings**: your preferences and configuration
 - **API keys**: on iPhone, iPad and Mac in the Apple Keychain; on Android encrypted with a key held in the Android Keystore
 - **Usage records**: token counts and cost tracking for your budgets
-- **Paper library (Mac, optional)**: if you choose a library folder in Settings, the app keeps a bookmark to it in its settings. The folder and the papers in it stay on your disk, or in the synced folder you chose; the app keeps the papers it downloads there (the PDFs and the JATS XML it reads), and sends nothing about them anywhere
+- **Paper library (Mac, optional)**: if you choose a library folder in Settings, the app keeps a bookmark to it in its settings. The folder and the papers in it stay on your disk, or in the synced folder you chose. The app keeps the papers it downloads there (the PDFs and the JATS XML it reads) and, only when you ask, moves the papers it already holds into the folder, copies them to another library folder, or copies them back into the app. The folder also holds a record of the files this app uses, labelled with the app's name and your Mac's name, which other apps using the folder can read. The app sends nothing about the library anywhere
+- **Papers opened in StudyAnalyzer (Mac)**: *Open in StudyAnalyzer* writes the paper, or only its identifiers, to a temporary file on your Mac for StudyAnalyzer to open. The app deletes these files when they are more than a day old, the next time you open a paper in StudyAnalyzer
 
 ## Third-Party Services
 
@@ -78,6 +79,10 @@ The app sends text to the AI provider you select, which scores the articles, ext
 
 **Important**: with a cloud AI provider, your claims and the text of the articles (including the text of files you upload) are processed on that provider's servers. Review its privacy policy and data retention before use. If you use Ollama, the processing happens on a computer you control, and nothing is sent to an AI company.
 
+### MANTA Benchmark Server (Mac, optional)
+
+If you enter a MANTA server URL in Settings > LLM, the app also sends each paper the AI provider scores to that server: your claim, the paper's title, abstract and identifiers, the AI's score and model name, and the paper's PubMed indexing. The app accepts only a server on your own Mac (localhost), and reaches it without any proxy or redirect, so none of this leaves your Mac. What the server keeps is up to the server you run. With no URL set, which is the default, nothing is sent.
+
 ### On-Device Embedding Scoring
 
 When embedding scoring is enabled, the similarity calculations run entirely on your device: Apple's NLEmbedding on iPhone, iPad and Mac, and Google's MediaPipe text embedder on Android. No text is sent anywhere for this feature. On Android the app downloads the embedding model once from Google's servers (storage.googleapis.com) the first time the feature is used.
@@ -92,7 +97,7 @@ When embedding scoring is enabled, the similarity calculations run entirely on y
 
 - **API keys**: stored in the Apple Keychain, or encrypted with the Android Keystore
 - **Local data**: protected by your device's own data protection and passcode
-- **Network traffic**: every connection to an internet service uses HTTPS; only a local Ollama server on your own network may be reached over plain HTTP
+- **Network traffic**: every connection to an internet service uses HTTPS; only a local Ollama server on your own network, or a MANTA server on your own Mac, may be reached over plain HTTP
 
 ## Data Retention
 
@@ -141,3 +146,4 @@ https://github.com/hherb/bmlibrarian_lite/issues
 | Your email address (if set) | Sent to NCBI, Crossref, Unpaywall and OpenAlex |
 | AI processing | Sent to the provider you choose |
 | Local AI option | Yes (Ollama) |
+| MANTA benchmark (Mac, optional) | Sent only to a server on your own Mac |

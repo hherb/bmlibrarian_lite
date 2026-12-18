@@ -7,24 +7,23 @@ A simplified interface for:
 - Document interrogation (Q&A with loaded documents)
 
 Features:
-- ChromaDB for vector storage (embedded, no PostgreSQL)
-- SQLite for metadata (embedded)
+- SQLite with sqlite-vec for metadata and vectors (embedded, no PostgreSQL)
 - FastEmbed for local embeddings (CPU-optimized, no PyTorch)
 - Anthropic Claude for LLM inference (online)
 - NCBI E-utilities for PubMed search (online)
 
 Usage:
     # Launch GUI (default)
-    python bmlibrarian_lite.py
+    python bmll.py
 
     # Show storage statistics
-    python bmlibrarian_lite.py stats
+    python bmll.py stats
 
     # Validate configuration
-    python bmlibrarian_lite.py validate
+    python bmll.py validate
 
     # Show version
-    python bmlibrarian_lite.py --version
+    python bmll.py --version
 
 Requirements:
     - Python 3.12+
@@ -234,19 +233,19 @@ def create_parser() -> argparse.ArgumentParser:
         epilog="""
 Examples:
     # Launch the GUI
-    python bmlibrarian_lite.py
+    python bmll.py
 
     # Show storage statistics
-    python bmlibrarian_lite.py stats
+    python bmll.py stats
 
     # Validate configuration
-    python bmlibrarian_lite.py validate --verbose
+    python bmll.py validate --verbose
 
     # Show configuration
-    python bmlibrarian_lite.py config --json
+    python bmll.py config --json
 
     # Clear all data (with confirmation)
-    python bmlibrarian_lite.py clear
+    python bmll.py clear
 """,
     )
 

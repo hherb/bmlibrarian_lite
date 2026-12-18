@@ -343,7 +343,7 @@ Examples:
     bmll stats
 
     # Validate configuration
-    bmll validate --verbose
+    bmll -v validate
 
     # Show configuration
     bmll config --json
