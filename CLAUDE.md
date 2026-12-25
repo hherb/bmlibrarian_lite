@@ -41,8 +41,11 @@ gui/                  # PySide6: SystematicReview, ResearchQuestions, AuditTrail
 llm/                  # LLMClient (Anthropic/Ollama providers), token_tracker
 pubmed/               # PubMedSearchClient; record_ids (a record's own ids, the record for a PMID)
 quality/              # QualityManager, study classification, evidence_summary, metadata_filter
+resources/            # styles/ (dpi_scale.scaled(), stylesheet + theme generators), images/
 transparency/         # TransparencyManager, transparency_models, transparency_settings, assessment (shared analysis body)
 study_transparency_analyzer/  # Full LLM-based transparency analysis (funding, COI, data availability, trial registration)
+cli.py                # bmll: gui, stats, validate, clear, keep-pdf, retractions-update, config
+mcp_server.py         # bmlibrarian-lite-mcp: fact_check_claim, search_literature, get_document_fulltext, ask_document
 config.py             # LiteConfig (~/.bmlibrarian_lite/)
 storage.py            # LiteStorage (SQLite + sqlite-vec)
 data_models.py        # LiteDocument, ScoredDocument, Citation, SearchProvider, RequestFailure, RetrievalShortfall, pagination models
@@ -63,6 +66,11 @@ smart_search.py       # Alternative queries when a question's own finds too litt
 smart_search_store.py # smart_search_run_queries table: the alternative queries run per run (checkpoint)
 more_evidence.py      # Find More Evidence: more documents scored into a reviewed run, its report written again
 query_translator.py   # Natural language → structured query
+query_converter.py    # LiteQueryConverter: concise PubMed query from a question
+identifiers.py        # PMID canonicalisation (bmlib#470/#472/#478; pmid_canonical.json)
+oa_landing_page.py    # Which URL an Unpaywall answer offers; a landing page's citation_pdf_url
+conversation_export.py # Interrogation chat → JSON / Markdown (pure)
+transparency_terms.py # The words a transparency rating is qualified in (leaf module; risk_explanation_strings.json)
 fulltext_discovery.py # Europe PMC XML → PMC open-data bucket → Europe PMC PDF → Elsevier's API (10.1016/, with a key) → Unpaywall PDFs → OpenAlex PDFs → DOI download → CORE text (with a key)
 pmc_open_data.py      # PmcOpenDataClient: PMC's open-data S3 bucket (JATS by PMC ID)
 openalex.py           # OpenAlexLocationsClient: the PDFs OpenAlex's locations name (by DOI)
@@ -95,24 +103,27 @@ chunking.py           # Text chunking; analysis_windows (every LLM text path: no
 pdf_utils.py          # PDF text extraction (bmlib PyMuPDFConverter: fault side, MuPDF messages, cancel)
 constants.py          # Application constants
 exceptions.py         # Custom exception hierarchy
+utils.py              # Retry/backoff decorators (llm_retry), failure classification (classify_*), metrics
 tools/manta_server/   # Stand-alone MANTA-4B server: localhost HTTP, ledger, report (never imports the app)
 ```
 
 ## Mobile Apps
 
 **iOS + macOS** (`ios/MedicalFactChecker/`, multiplatform project; macOS-specific views under `Sources/macOS/`):
-- SwiftUI + SwiftData models (Document, FactCheckSession, SearchProvider, FullTextSource, SchemaVersions)
-- Services: FactCheckWorkflow, LLMService, EmbeddingService, ParallelScoringService, ParallelCitationService, CheckpointedScoringService, CheckpointManager, ModelFetchService, CloudKitConfiguration, BackgroundTaskManager, MantaShadow (the MANTA shadow benchmark, off the scoring path)
-- Views: FactCheck, FullText, History, Report, Settings, Onboarding
-- Components: TransparencyDetailView, TransparencyRiskBadge, TransparencySummarySection, ErrorQueueView, ProcessingProgressView
+- SwiftUI + SwiftData models (Document, FactCheckSession, SearchProvider, FullTextSource, SchemaVersions); SearchQueryRecord (every query a session ran, with what it found); Document+StudyAnalyzer (what a paper hands StudyAnalyzer)
+- Services: FactCheckWorkflow, LLMService, EmbeddingService, ParallelScoringService, ParallelCitationService, CheckpointedScoringService, CheckpointManager, ModelFetchService, BackgroundTaskManager, RetractionRun, MantaShadow (the MANTA shadow benchmark, off the scoring path)
+- Utilities: FullTextAutoFetch, FullTextUpload, LibraryMover (the app's files into the library), CloudKitConfiguration, StoreRecovery
+- Views: FactCheck (incl. FullTextViewer), History, Report, Settings, Onboarding
+- Components: TransparencyDetailView, TransparencyRiskBadge, TransparencySummarySection, ErrorQueueView, ProcessingProgressView, SearchQueriesView (every search query, unfolded on tap), RetractionBadge, UploadFullTextButton
+- macOS `App/`: LibraryController, StudyAnalyzerSender (Open in StudyAnalyzer: a `.studyanalyzer` file)
 
 **Android** (`android/MedicalFactChecker/`):
-- data/local: Room DB + DAOs
+- data/local: Room DB (schema 12; exported to `app/schemas/`) + DAOs
 - data/remote: PubMed, Europe PMC, LLM, Unpaywall, FullText APIs (incl. PmcOpenData, PMC's open-data bucket; OpenAlex; Core, CORE's extracted text; Elsevier, Elsevier's API PDFs with a key; KeyedServiceSession, CORE's and Elsevier's session state; BotWalls, bot-wall challenge pages; PdfTitleCheck, another article's PDF)
-- domain: Models, WorkflowState, workflow/ (scoring, searching, reporting)
-- ui: Compose screens + ViewModels (factcheck, report, history, settings, fulltext, onboarding)
-- ui/components: DocumentCard (with transparency), FullTextSourceBadge, SortingControls, RetractionBadge (RETRACTED / CONCERN / NOT CHECKED)
-- util: JATSXMLParser, JATSModels, OllamaContext (`num_ctx` per request), CostCalculator, ResponseParser, PdfExporter; retraction/ (Crossref lookups, Retraction Watch index, checker, sentences, RetractionService; checks per paper in Room `retraction_checks`)
+- domain: Models (incl. SearchQueryRecord), WorkflowState, workflow/ (scoring, searching, reporting; FullTextAutoFetch; SessionQueryLog, a session's queries read and recorded)
+- ui: Compose screens + ViewModels (factcheck, report, history, settings, fulltext, onboarding); common/
+- ui/factcheck/components: DocumentCard (with transparency), SortingControls, RetractionBadge (RETRACTED / CONCERN / NOT CHECKED), SearchQueriesCard (every search query); ui/fulltext/components: FullTextSourceBadge
+- util: jats/ (JATSXMLParser, JATSModels), OllamaContext (`num_ctx` per request), CostCalculator, ResponseParser, PdfExporter; retraction/ (Crossref lookups, Retraction Watch index, checker, sentences, RetractionService; checks per paper in Room `retraction_checks`)
 - di: Hilt modules (App, Workflow, Network, Database)
 
 ## BioMedLit Swift Package (`Packages/BioMedLit/`)
@@ -131,7 +142,9 @@ Shared iOS/macOS components:
   - ChangeLogReader/Writer, LWWMergeStrategy, IntegrityFunctions
 - iOS: one stop path for running work, `stopWork(_:)`.
 - `Library/` (bmlib's shared paper library, through BmlibCore): LibraryInstallation (the installation id and label), LibraryState (the setting's state; LibrarySettingsStore), FullTextLibrary (the fetch's view of the library: protocol and value types; the library's reading of a paper's ids), UnreachableLibrary (a set library that cannot be reached: every call fails, so sources wait), LibraryMove (the move, the switch's copy and the copy back, each read back before an app copy goes); macOS only: LibraryBookmark (security-scoped bookmark), LibraryAccess (LibrarySetup: choose, resume; access held), LibrarySession (the Library setting's logic; the switch's carry, the settle's `onHeld`), LibrarySource (reads and saves by bmlib's rules; which failures wait), LibraryClear (the manual clear: the papers with their files' sizes and users; remove a paper or a file)
-- `Retraction/`: RetractionCrossrefLookup, RetractionIndexStore (Retraction Watch index, Wi-Fi only), RetractionChecker, RetractionText, RetractionNames, RetractionReportSection
+- `Retraction/`: RetractionCrossrefLookup, RetractionIndexStore (Retraction Watch index, Wi-Fi only), RetractionChecker, RetractionText, RetractionNames, RetractionReportSection, RetractionSavedWork
+- `Search/`: search-failure reporting (RetrievalShortfall, SearchFailureReporting, SearchPaging, SearchTransport)
+- `BmlibCore` target: bmlib's Rust library through UniFFI (`bmlib_ffi.swift`, `Frameworks/BmlibFFI.xcframework`, pinned by `BmlibFFI.pin.json`)
 - `Utilities/`: RetryHelper, OllamaContext (`num_ctx` per request, native `/api/chat` root), CostCalculator, BudgetChecker, QueryTranslator, ResponseParser, SearchResultMerger, ParallelProcessingConstants, ConcurrencyDetector, StudyAnalyzerHandoff (the `.studyanalyzer` file handed to StudyAnalyzer)
 
 ## Code Style
@@ -155,6 +168,7 @@ Shared iOS/macOS components:
 - `doc/cross_platform/` - Platform-agnostic algorithms (parallel processing, full-text retrieval, hybrid search, JATS parsing, sync protocol)
 - `doc/developer/europepmc_and_pubmed.md` - API guide
 - `doc/developer/retraction_checking.md` - Retraction checking: sources, rules, modules
+- `tools/manta_server/README.md`, `doc/developer/manta_benchmark/README.md` - MANTA server and benchmark
 - `doc/developer/guide.md` - Developer guide with architecture, code style, release process
 
 Always use Context7 MCP when I need library/API documentation, code generation, setup or configuration steps without me having to explicitly ask.

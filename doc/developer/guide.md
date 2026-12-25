@@ -45,10 +45,10 @@ bmlibrarian-lite-gui
 pytest
 
 # Run a single test file
-pytest tests/test_storage.py
+pytest tests/test_storage_chunks.py
 
 # Run a specific test function
-pytest tests/test_storage.py::test_add_document
+pytest tests/test_storage_chunks.py::test_opening_a_store_sweeps_orphan_vectors
 
 # Run with coverage
 pytest --cov=src/bmlibrarian_lite
@@ -58,7 +58,7 @@ pytest -m integration
 ```
 
 `pyproject.toml` deselects integration tests by default
-(`addopts = "-m 'not integration'"`). A widget test needs PySide6 and a
+(`addopts = "-v --tb=short -m 'not integration'"`). A widget test needs PySide6 and a
 working Qt; on a headless machine set `QT_QPA_PLATFORM=offscreen`.
 
 ### Code Quality
@@ -80,7 +80,7 @@ mypy src/
 
 ```
 bmlibrarian_lite/
-├── bmll.py                  # CLI entry point (development)
+├── bmll.py                  # Older stand-alone CLI (gui, stats, validate, clear, config); the installed bmll is cli.py
 ├── pyproject.toml           # Project configuration (hatchling build); bmlib's floor
 ├── uv.lock                  # Locked dependency set, bmlib's version included
 ├── HOWTO_MCP_SERVER.md      # Setting up the MCP server in a client
@@ -90,12 +90,17 @@ bmlibrarian_lite/
 │   ├── build_macos.sh       # macOS app bundle (see macos-signing.md)
 │   ├── check_bmlib_ledger.py # Every bmlib change has a ledger entry (CI)
 │   ├── run_benchmark.py     # Benchmark scoring script
+│   ├── fix_missing_evaluations.py, concordance_analysis.py, human_review.py
+│   │                        # Benchmark upkeep: failed scores re-run, concordance, human scores
+│   ├── manta_benchmark.py   # MANTA vs the app's agents on human labels
+│   ├── codestats.py         # Lines of code per component
 │   ├── jats_survey.py, europepmc_xml_survey.py, unpaywall_pdf_survey.py
 │   │                        # Re-runnable surveys of real articles and sources
 │   └── browser_rescue_acceptance.py, core_acceptance_replay.py, elsevier_probe.py
 │                            # Acceptance runs and probes against live services
 ├── src/bmlibrarian_lite/
 │   ├── __init__.py          # Package exports, __version__
+│   ├── __main__.py          # python -m bmlibrarian_lite (the CLI)
 │   ├── cli.py               # bmll: gui, stats, validate, config, clear, keep-pdf, retractions-update
 │   ├── mcp_server.py        # bmlibrarian-lite-mcp: the MCP server's four tools
 │   ├── config.py            # LiteConfig (~/.bmlibrarian_lite/)
@@ -105,6 +110,8 @@ bmlibrarian_lite/
 │   ├── exceptions.py        # Custom exception hierarchy
 │   ├── data_models.py       # Core data structures
 │   ├── utils.py             # Shared utilities (incl. failure classification)
+│   ├── cut_answers.py       # CutAnswer, raised_limit: a cut answer asked again; the recorder
+│   ├── cut_answers_store.py # cut_answers table: each cut answer, one row per try
 │   │
 │   │   # Search
 │   ├── search_service.py    # Unified search across PubMed + Europe PMC
@@ -160,6 +167,11 @@ bmlibrarian_lite/
 │   ├── retraction_text.py   # Reader-facing retraction sentences
 │   ├── transparency_terms.py # The words a transparency rating is qualified in
 │   │
+│   │   # MANTA shadow stage (off unless manta.url is set)
+│   ├── manta_client.py      # MantaClient: the local server's judge and reference calls
+│   ├── manta_store.py       # manta_judgements table, MantaRow: one row per attempt
+│   ├── manta_shadow.py      # MantaShadow (background worker), shadow_for, is_loopback_manta_url
+│   │
 │   ├── agents/              # LLM-powered agents
 │   │   ├── base.py          # LiteBaseAgent
 │   │   ├── search_agent.py
@@ -194,7 +206,7 @@ bmlibrarian_lite/
 │   │   └── workers.py
 │   ├── llm/                 # LLM client abstraction
 │   │   ├── client.py, data_types.py, token_tracker.py
-│   │   └── providers/       # anthropic.py, ollama.py
+│   │   └── providers/       # base.py, anthropic.py, ollama.py
 │   ├── pubmed/              # PubMedSearchClient; record_ids (a record's own ids)
 │   ├── quality/             # Study quality assessment
 │   │   ├── quality_manager.py, quality_agent.py, study_classifier.py
@@ -202,7 +214,9 @@ bmlibrarian_lite/
 │   │   ├── window_reduce.py  # Reduces one paper's per-window answers to one
 │   │   ├── json_fields.py    # Ported from bmlib.quality._json_fields
 │   │   └── data_models.py
-│   ├── benchmarking/        # Multi-model benchmarking; display.py states results
+│   ├── benchmarking/        # Multi-model benchmarking
+│   │   ├── runner.py, models.py, statistics.py, display.py  # Relevance; display.py states results
+│   │   └── quality_runner.py, quality_models.py, quality_statistics.py, quality_display.py
 │   ├── transparency/        # Transparency infrastructure
 │   │   ├── transparency_manager.py, assessment.py
 │   │   ├── transparency_models.py, transparency_settings.py
@@ -211,15 +225,20 @@ bmlibrarian_lite/
 │   │   ├── study_transparency_analyzer.py, batch_analyzer.py
 │   │   └── statement_headings.py
 │   └── resources/           # Styles and assets
-│       └── styles/          # dpi_scale.py (scaled()), stylesheet and theme generators
+│       ├── styles/          # dpi_scale.py (scaled()), stylesheet and theme generators
+│       └── images/          # Icons and the splash screen
+├── tools/manta_server/      # Stand-alone MANTA-4B server (never imports the app)
 ├── tests/                   # Test suite (pytest)
 ├── doc/
 │   ├── user/guide.md        # User guide
 │   ├── developer/           # This guide; retraction_checking, browser_rescue,
-│   │                        # europepmc_and_pubmed, macos-signing
+│   │                        # europepmc_and_pubmed, macos-signing; manta_benchmark/
+│   │                        # and the surveys' data (europepmc_xml_survey/, unpaywall_pdf_survey/)
 │   ├── cross_platform/      # Platform-agnostic specs and the parity contracts
 │   │   └── bmlib_sync/      # The bmlib ledger
+│   ├── plans/               # Plans (the bmlib port plan)
 │   └── llm/                 # Golden rules (coding standards)
+├── docs/superpowers/        # Feature plans and design specs (plans/, specs/)
 ├── ios/                     # iOS + macOS multiplatform app (Swift/SwiftUI)
 ├── android/                 # Android app (Kotlin/Compose)
 └── Packages/BioMedLit/      # Shared Swift package (iOS/macOS), incl. BmlibFFI.xcframework
@@ -280,8 +299,9 @@ stats = storage.get_statistics()
 Every table lives in the one SQLite file (`metadata.db`). Focused modules
 own their table's schema and queries as functions over an open connection
 (`retraction_store`, `rescue_queue_store`, `citation_reads_store`,
-`uploaded_full_texts_store`, `smart_search_store`); `LiteStorage` creates
-their tables, opens the connection and commits.
+`uploaded_full_texts_store`, `smart_search_store`, `manta_store`,
+`cut_answers_store`); `LiteStorage` creates their tables, opens the
+connection and commits.
 
 #### LLM Client (`llm/client.py`)
 
@@ -337,8 +357,9 @@ that failed, the query expansion raises. An answer still cut fails, prose
 included: `TruncatedResponseError` names the limit and quotes the answer, and
 no part of it is read as the answer (smart search runs none of its queries, the
 query expansion adds none). Every cut answer is logged with its text and goes
-to the SQLite `cut_answers` table, one row per try (`attempt`), through the
-recorder that `cut_answers.set_recorder` sets (the GUI and MCP server set it),
+to the SQLite `cut_answers` table (`cut_answers_store.py`), one row per try
+(`attempt`), through the recorder that `cut_answers.set_recorder` sets (the
+GUI and MCP server set it),
 so real use re-measures the limits. The benchmarks call the client directly and
 keep fixed limits.
 
@@ -836,6 +857,42 @@ discovery (one `FulltextDiscoverer` across concurrent tool calls, which is
 why discovery keeps its refusals per call). Client setup is in
 `HOWTO_MCP_SERVER.md`.
 
+#### MANTA Shadow Stage (`manta_*.py`)
+
+A benchmark that runs beside real use: a local MANTA-4B server judges each
+paper the LLM scores, and the LLM's score goes back to it as the reference.
+Nothing the reader sees changes; the screening stage that would use MANTA's
+judgement is not built (spec §5).
+
+- **Off by default.** `LiteConfig.manta.url` (`"manta": {"url": ...}` in
+  `config.json`; `MANTA_DEFAULT_URL` is `""`) turns it on. `shadow_for(config)`
+  returns the process-wide `MantaShadow` for that URL, or `None` when the URL
+  is empty or not on this machine: `is_loopback_manta_url` accepts only
+  `http`/`https` to `127.0.0.1` or `localhost` (`MANTA_LOOPBACK_HOSTS`), read
+  both by `urlsplit` and by urllib3, which sends the request. A refused URL is
+  logged once.
+- **Where it hooks in.** `LiteScoringAgent.score_document` calls `_shadow`
+  after a successful score, so every path that scores through the agent is
+  shadowed (the review, *Find More Evidence*, the rescore worker, the MCP
+  server's `fact_check_claim`). The benchmarks call the client directly and
+  are not. A failed score is not sent.
+- **Never in the way.** `observe` only enqueues; one daemon thread
+  (`manta-shadow`) judges, stores, posts the reference and marks it posted.
+  Any exception is logged, never raised into scoring. Papers still queued at
+  exit are left unjudged (the count is logged).
+- **Storage.** `manta_store` keeps one `manta_judgements` row per attempt
+  (`judged`, `unreachable` or `failed`, with the error redacted and cut to
+  `MANTA_ERROR_MAX_CHARS`), so an outage leaves a trace.
+- **The client** (`manta_client.py`) posts `/v1/judge` and `/v1/reference`
+  over a plain `requests.Session` that ignores proxy settings and follows no
+  redirect: the question and abstract stay on this machine.
+
+The macOS app has the same stage (`MantaShadow.swift`, BioMedLit's
+`MantaService`; *Settings → LLM → MANTA server URL*). The server, its ledger
+and the comparison report are in `tools/manta_server/README.md`; the offline
+benchmark that motivated it is `doc/developer/manta_benchmark/README.md`; the
+design is `docs/superpowers/specs/2026-11-22-manta-screener-design.md`.
+
 ### GUI Architecture
 
 The GUI uses PySide6 with a signal/slot pattern:
@@ -929,7 +986,8 @@ The Audit Trail system provides real-time workflow visibility:
 - Collapsible card widget for document display
 - Supports quality badges, score badges, and transparency risk badges
 - Shows LLM rationale for scoring/quality decisions
-- Emits signals: `clicked(doc_id)`, `send_to_interrogator(doc_id)`
+- Emits signals: `clicked(doc_id)`, `send_to_interrogator(doc_id)`,
+  `upload_full_text(doc_id)`
 - A negative score is an error code, not a score: the badge text, colour and
   tooltip come from `card_utils.score_badge_text/_color/_tooltip()`, which say
   the scoring failed and why (#307)
@@ -938,11 +996,14 @@ Key signals for audit trail:
 ```python
 # From SystematicReviewTab
 workflow_started = Signal()
-query_generated = Signal(str)
+workflow_finished = Signal()
+query_generated = Signal(str, str)  # (pubmed_query, nl_query)
 documents_found = Signal(list)  # list[LiteDocument]
 document_scored = Signal(object)  # ScoredDocument
 quality_assessed = Signal(str, object)  # (doc_id, QualityAssessment)
 citation_extracted = Signal(object)  # Citation
+retraction_screened = Signal(object)  # RetractionScreen
+transparency_outcome_ready = Signal(str, object)  # (doc_id, result or failure)
 # From WorkflowWorker once extraction has run to the end, kept by
 # SystematicReviewTab for the Report tab (#310)
 citation_extraction_recorded = Signal(list)  # list[ExtractionFailure]
@@ -997,9 +1058,11 @@ The desktop's runtime dependency is declared in `pyproject.toml`:
 "bmlib>=0.13.0",
 ```
 
-`uv.lock` records the version resolved from PyPI. bmlib's core needs only `jinja2`, and
-the modules lite imports need none of bmlib's extras. Today lite imports
-only the retraction rule, what it rests on, and `find_passage`:
+`uv.lock` records the version resolved from PyPI. bmlib's core needs only
+`jinja2`; its PDF reader needs PyMuPDF (bmlib's `pdf` extra), which lite
+declares itself (`PyMuPDF>=1.28.2`). Today lite imports the retraction rule
+and what it rests on, `find_passage`, the strict JSON reader and the PDF
+reader:
 
 | bmlib module | What lite uses | Where |
 |--------------|----------------|-------|
@@ -1008,6 +1071,9 @@ only the retraction rule, what it rests on, and `find_passage`:
 | `bmlib.publications.schema` | `ensure_schema` (the export copy's tables) | `retraction_export.py` |
 | `bmlib.db` | `connect_sqlite` | `retraction_export.py` |
 | `bmlib.citations` | `find_passage`, `PassageMatch` (citation highlighting; its contradiction guard sets the 0.13.0 floor) | `gui/text_highlighting.py` |
+| `bmlib.llm.utils` | `strict_json_loads` (a model's JSON, NaN and Infinity refused; #761) | `agents/base.py`, `agents/scoring_agent.py`, `agents/citation_agent.py`, `quality/quality_agent.py`, `quality/study_classifier.py`, `benchmarking/quality_runner.py`, `pmc_open_data.py`, `search_failures.py` |
+| `bmlib.agents` | `JSON_CORRECTION_NOTE` (the retry's note after unreadable JSON) | `agents/base.py` |
+| `bmlib.fulltext.pdf_converter` | `PyMuPDFConverter`, `PDFLimit`, `PDFErrorKind`, `PDFExtractionError` (a PDF's text, whose fault a failed read is; #762) | `pdf_utils.py`, `fulltext_discovery.py`, `full_text_upload.py` |
 
 Rules for this boundary:
 
@@ -1021,9 +1087,9 @@ Rules for this boundary:
   `tests/test_retraction_contract.py` runs every rule, Crossref-parse and
   request case through bmlib's API, as the Swift and Kotlin suites do through
   the Rust library.
-- Keep bmlib imports to the retraction modules, `find_passage` and the places
-  that only name a `RetractionStatus`. Anything else lite takes from bmlib is ported, not
-  imported (below), until a decision to import it is made.
+- Keep bmlib imports to the modules in the table above. Anything else lite
+  takes from bmlib is ported, not imported (below), until a decision to
+  import it is made.
 
 **Raising the floor.** Change the version in `pyproject.toml`, then refresh
 the lock and the environment and run the suite:
@@ -1221,10 +1287,10 @@ Use the version script to update all version locations at once:
 python scripts/set_version.py --show
 
 # Preview changes
-python scripts/set_version.py 0.4.0 --dry-run
+python scripts/set_version.py 0.7.0 --dry-run
 
 # Apply version bump
-python scripts/set_version.py 0.4.0
+python scripts/set_version.py 0.7.0
 ```
 
 This updates:
@@ -1285,6 +1351,18 @@ hatchling writes Metadata-Version 2.5, which `twine check` refuses as
 invalid under `packaging` 25.
 
 ## Testing Guidelines
+
+### Test Layout
+
+`tests/` is flat: one `test_*.py` per module or behaviour, many named for the
+rule they pin (`test_a_kept_thread_outlives_its_owner.py`). Shared helpers sit
+beside them and are not collected: `conftest.py` (fixtures, the stubbed
+clients below, main-thread garbage collection), `http_responses.py` (real
+`requests` responses), `scripted_http_server.py` and `eutils_answers.py` (a
+local server answering as the live services do), `manta_fakes.py` (the MANTA
+server tests' stand-in model; those tests import `tools/manta_server/`
+directly), `main_thread_gc.py`, `mcp_retraction_fixture.py`,
+`browser_rescue_harness.py`; recorded answers are in `tests/fixtures/`.
 
 ### Test Structure
 
@@ -1368,7 +1446,7 @@ pytest
 pytest -v
 
 # Run specific test class
-pytest tests/test_storage.py::TestStorage
+pytest tests/test_a_corrected_analyser_reaches_stored_rows.py::TestWhatCountsAsCurrent
 
 # Run with coverage report
 pytest --cov=src/bmlibrarian_lite --cov-report=html
@@ -1384,8 +1462,9 @@ pytest --cov=src/bmlibrarian_lite --cov-report=html
 | `swift-tests.yml` | every PR and push to `master` | BioMedLit and the app's Swift tests |
 | `swift-integration-tests.yml` | daily | Swift tests against live PMC |
 | `android-tests.yml` | every PR and push to `master` | Gradle unit tests, the bmlib FFI tests included |
-| `xcode-project-guards.yml` | PRs touching a `.pbxproj` | the Xcode project's guards |
+| `xcode-project-guards.yml` | PRs and pushes to `master` touching a `.pbxproj` or a shared scheme | the Xcode project's guards |
 | `claude-code-review.yml`, `claude.yml` | PRs, mentions | automated review |
+| `claude_manual_dispatch.yml` | by hand, with a PR number | automated review of that PR |
 
 `.github/workflows/python-tests.yml` runs on every pull request and on every
 push to `master`.

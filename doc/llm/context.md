@@ -5,27 +5,36 @@ This document provides essential context for LLMs (Claude, GPT, etc.) working wi
 ## Project Purpose
 
 BMLibrarian Lite is a biomedical literature research tool that:
-- Searches PubMed for scientific articles
-- Scores document relevance using AI
-- Extracts citations and generates synthesis reports
+- Searches PubMed and Europe PMC for scientific articles (merged, deduplicated)
+- Checks every paper for retractions (Retraction Watch, Crossref, PubMed)
+- Scores document relevance using an LLM (Anthropic or Ollama)
+- Fetches full texts where it can, extracts citations and writes synthesis reports
+- Rates study quality and transparency (funding, COI, data availability, trial registration)
 - Provides document Q&A capabilities
-- Displays audit trail with LLM reasoning transparency
+- Displays an audit trail with the LLM's reasoning
+- Serves the same pipeline to MCP clients (`mcp_server.py`)
 
-It is a "lite" version requiring no PostgreSQL - uses ChromaDB + SQLite instead.
+It is a "lite" version requiring no PostgreSQL: one SQLite file with
+sqlite-vec for vector search, and FastEmbed for local embeddings. The
+iOS/macOS and Android apps are separate code bases; see `CLAUDE.md`.
 
 ## Key Files and Their Purposes
 
 | File | Purpose |
 |------|---------|
-| `bmlibrarian_lite.py` | CLI entry point with subcommands |
+| `src/bmlibrarian_lite/cli.py` | `bmll` CLI with subcommands (the repository's `bmll.py` is an older stand-alone copy with fewer) |
 | `src/bmlibrarian_lite/config.py` | Configuration management with dataclasses |
-| `src/bmlibrarian_lite/storage.py` | ChromaDB + SQLite storage layer |
+| `src/bmlibrarian_lite/storage.py` | SQLite + sqlite-vec storage layer (`*_store.py` modules own their tables' SQL) |
 | `src/bmlibrarian_lite/llm/client.py` | Unified LLM client (Anthropic/Ollama) |
-| `src/bmlibrarian_lite/agents/base.py` | Base agent class with `_chat()` method |
+| `src/bmlibrarian_lite/agents/base.py` | Base agent class with `_chat()` and `_chat_prose()` |
+| `src/bmlibrarian_lite/search_service.py` | Unified search across PubMed + Europe PMC |
 | `src/bmlibrarian_lite/gui/app.py` | Main PySide6 window |
-| `src/bmlibrarian_lite/gui/audit_trail_tab.py` | Audit trail container (NEW) |
-| `src/bmlibrarian_lite/gui/document_card.py` | Collapsible document cards (NEW) |
+| `src/bmlibrarian_lite/gui/systematic_review_tab.py` | The review's `WorkflowWorker` |
+| `src/bmlibrarian_lite/gui/audit_trail_tab.py` | Audit trail container |
+| `src/bmlibrarian_lite/gui/document_card.py` | Collapsible document cards |
 | `src/bmlibrarian_lite/constants.py` | Application-wide constants |
+
+The full module map is in `CLAUDE.md` and `../developer/guide.md`.
 
 ## Code Style Rules (MUST FOLLOW)
 
@@ -71,17 +80,14 @@ Never hardcode numeric values. Use constants:
 
 ```python
 # Wrong
-if len(text) > 512:
-    chunks = split_text(text, 512, 50)
+if similarity > 0.5:
+    keep(document)
 
 # Correct
-from bmlibrarian_lite.constants import (
-    CHUNK_SIZE_DEFAULT,
-    CHUNK_OVERLAP_DEFAULT,
-)
+from bmlibrarian_lite.constants import DEFAULT_SIMILARITY_THRESHOLD
 
-if len(text) > CHUNK_SIZE_DEFAULT:
-    chunks = split_text(text, CHUNK_SIZE_DEFAULT, CHUNK_OVERLAP_DEFAULT)
+if similarity > DEFAULT_SIMILARITY_THRESHOLD:
+    keep(document)
 ```
 
 ### 4. DPI Scaling Required
@@ -118,17 +124,20 @@ All numeric and string constants go in `constants.py`:
 
 ```python
 # In constants.py
-CHUNK_SIZE_DEFAULT: int = 512
-CHUNK_OVERLAP_DEFAULT: int = 50
-SIMILARITY_THRESHOLD_DEFAULT: float = 0.7
-MAX_RESULTS_DEFAULT: int = 100
-PUBMED_BASE_URL: str = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils"
+DEFAULT_CHUNK_SIZE = 8000
+DEFAULT_CHUNK_OVERLAP = 200
+DEFAULT_SIMILARITY_THRESHOLD = 0.5
+DEFAULT_MAX_RESULTS = 20
+NCBI_EUTILS_HOST = "eutils.ncbi.nlm.nih.gov"
 
 # Audit trail constants
-AUDIT_CARD_PADDING: int = 12
-AUDIT_CARD_HEADER_COLOR: str = "#E3F2FD"
-AUDIT_ABSTRACT_MAX_LINES: int = 15
+AUDIT_CARD_PADDING = 12
+AUDIT_ABSTRACT_MAX_LINES = 15
+AUDIT_CARD_HEADER_COLOR = "#E3F2FD"
 ```
+
+A subpackage may keep its own (`pubmed/constants.py` holds
+`EUTILS_BASE_URL`).
 
 ## Common Patterns
 
@@ -136,16 +145,16 @@ AUDIT_ABSTRACT_MAX_LINES: int = 15
 
 ```python
 from bmlibrarian_lite.agents.base import LiteBaseAgent
-from bmlibrarian_lite.llm import LLMMessage
+
+MY_SYSTEM_PROMPT = "You are a specialized assistant for..."
+
 
 class MyAgent(LiteBaseAgent):
-    """Agent for specific task.
+    """Agent for specific task."""
 
-    Attributes:
-        config: Lite configuration instance.
-    """
-
-    SYSTEM_PROMPT: str = "You are a specialized assistant for..."
+    # Selects provider and model from config.models.tasks
+    # (a key of LLM_TASK_TYPES in constants.py)
+    TASK_ID = "my_task"
 
     def execute(self, input_data: str) -> str:
         """Execute the agent's task.
@@ -157,7 +166,7 @@ class MyAgent(LiteBaseAgent):
             Processed result.
         """
         messages = [
-            self._create_system_message(self.SYSTEM_PROMPT),
+            self._create_system_message(MY_SYSTEM_PROMPT),
             self._create_user_message(input_data),
         ]
         return self._chat(messages)
@@ -178,19 +187,21 @@ from bmlibrarian_lite.gui.document_card import DocumentCard
 from bmlibrarian_lite.data_models import LiteDocument
 from bmlibrarian_lite.quality.data_models import QualityAssessment
 
-# Create card with all optional parameters
+# Every parameter but the document is optional
 card = DocumentCard(
     document=document,
     score=4,
     score_rationale="Highly relevant because...",
     quality_assessment=assessment,
+    transparency_outcome=outcome,  # a finding, or why there is none
     citation_rationale="Selected this passage because...",
     show_abstract=False,  # Start collapsed
 )
 
-# Connect signals
+# Connect signals (each emits the document ID)
 card.clicked.connect(self._on_card_clicked)
 card.send_to_interrogator.connect(self._on_send_to_interrogator)
+card.upload_full_text.connect(self._on_upload_full_text)
 
 # Update dynamically
 card.set_score(5, "Updated rationale")
@@ -218,34 +229,24 @@ self.review_tab.document_scored.connect(self.audit_tab.on_document_scored)
 ### Using Storage
 
 ```python
-from bmlibrarian_lite import LiteConfig, LiteStorage, LiteDocument
+from bmlibrarian_lite import LiteConfig, LiteDocument, LiteEmbedder, LiteStorage
 
-def store_document(
-    storage: LiteStorage,
-    title: str,
-    content: str,
-    metadata: dict[str, Any],
-) -> str:
-    """Store a document and return its ID.
+storage = LiteStorage(LiteConfig.load())
+embedder = LiteEmbedder()
 
-    Args:
-        storage: Storage instance.
-        title: Document title.
-        content: Document content.
-        metadata: Additional metadata.
-
-    Returns:
-        The generated document ID.
-    """
-    doc = LiteDocument(
-        id=generate_id(),
-        title=title,
-        content=content,
-        metadata=metadata,
-    )
-    storage.add_document(doc)
-    return doc.id
+doc = LiteDocument(
+    id="pmid-12345",
+    title="Example Document",
+    abstract="Abstract text...",
+    pmid="12345",
+)
+# Without an embedding_function the document is stored without a vector
+storage.add_document(doc, embedding_function=embedder)
+results = storage.search_documents("research question", embedding_function=embedder)
 ```
+
+A new table goes in a focused `*_store.py` module (SQL functions over an
+open connection); `LiteStorage` creates the table and commits.
 
 ## Environment Variables
 
@@ -269,7 +270,7 @@ def store_document(
 
 1. Create new file in `agents/` directory
 2. Inherit from `LiteBaseAgent`
-3. Define `SYSTEM_PROMPT` as class constant
+3. Set `TASK_ID` (add the task to `LLM_TASK_TYPES` in `constants.py`); keep prompts as module constants
 4. Implement main method with docstring and type hints
 5. Export in `agents/__init__.py`
 
@@ -299,15 +300,20 @@ def store_document(
 
 ## Testing Expectations
 
-- Tests go in `tests/` directory
-- Use pytest fixtures for setup
-- Test file names: `test_<module>.py`
-- Test function names: `test_<behavior>`
-- Mock external services (PubMed, LLM APIs)
-- For GUI tests, use the `qapp` fixture
+- Tests go in `tests/` directory (flat)
+- Use pytest fixtures for setup (`tests/conftest.py`)
+- Test file names: `test_<module>.py`, or named for the rule pinned
+- Test function names: `test_<behavior>`, stating the behaviour
+- Never call a live service: use a local HTTP server
+  (`tests/scripted_http_server.py`), real `requests` responses
+  (`tests/http_responses.py`) or a stub client; live tests are marked
+  `integration` and deselected by default
+- For GUI tests, use the `qapp` fixture; never pump QtWebEngine in the shared
+  `QApplication` (`tests/browser_rescue_harness.py` runs it in a subprocess)
 
 ## Related Documentation
 
 - `golden_rules.md` - Complete coding standards (MUST READ)
+- `general_golden_rules.md` - Swift/Kotlin standards
 - `database-schema.md` - Database schema reference
 - `../developer/guide.md` - Full developer guide
