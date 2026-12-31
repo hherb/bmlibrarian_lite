@@ -39,6 +39,7 @@ from bmlibrarian_lite.exceptions import (
 )
 from bmlibrarian_lite.llm import LLMResponse
 from bmlibrarian_lite.llm.data_types import STOP_REASON_MAX_TOKENS
+from bmlibrarian_lite.query_converter import KEYWORD_SEARCH_TEXT, keyword_query
 from bmlibrarian_lite.retraction_screen import (
     RetractionSnapshot,
     merged_screen,
@@ -603,6 +604,18 @@ class TestTheReportSaysWhichQueriesRan:
 
         assert f"- **Alternative Queries (smart search):** {notice}\n  - `(a[tiab])`" in section
         assert section.count("Alternative Queries (smart search)") == 1
+
+    def test_a_keyword_search_is_said_beside_its_query(self) -> None:
+        """#850: read from the question and query, so a report written again says it too."""
+        agent = LiteReportingAgent.__new__(LiteReportingAgent)
+        question = "Does aspirin prevent stroke?"
+        said = agent.format_methodology_section(
+            ReportMetadata(research_question=question, pubmed_query=keyword_query(question)))
+        unsaid = agent.format_methodology_section(
+            ReportMetadata(research_question=question, pubmed_query="((aspirin[tiab]))"))
+
+        assert f"- **Query Conversion:** {KEYWORD_SEARCH_TEXT}" in said
+        assert "Query Conversion" not in unsaid
 
 
 class TestTwoBatchesOneScreen:

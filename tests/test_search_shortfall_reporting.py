@@ -47,6 +47,7 @@ from bmlibrarian_lite.mcp_server import (
     _make_server,
 )
 from bmlibrarian_lite.pubmed.data_types import PubMedQuery
+from bmlibrarian_lite.query_converter import KEYWORD_SEARCH_TEXT, keyword_query
 from bmlibrarian_lite.search_failures import (
     retrieval_shortfalls_from_metadata,
     retrieval_shortfalls_to_metadata,
@@ -345,6 +346,22 @@ class TestTheMcpTools:
 
         assert result["retrieval_shortfalls"] == EXPECTED_PAYLOAD_SHORTFALLS
         assert result["total_results"] == 1
+
+    @pytest.mark.parametrize("keywords", [True, False], ids=["keywords", "the model's query"])
+    def test_a_keyword_search_is_told_in_words_and_in_data(self, keywords: bool) -> None:
+        """#850: both tools say when the question's keywords stood in for the model's query."""
+        session = incomplete_session()
+        session.metadata = {"provider": "pubmed"}
+        if keywords:
+            session.query = keyword_query(QUESTION)
+        note = KEYWORD_SEARCH_TEXT if keywords else None
+
+        checked = _handle_fact_check({"claim": QUESTION}, mcp_context(session, []))
+        searched = _handle_search({"query": QUESTION}, mcp_context(session, []))
+
+        assert checked["search_query_note"] == searched["search_query_note"] == note
+        assert (KEYWORD_SEARCH_TEXT in checked["report"]) is keywords
+        assert checked["report"].endswith("No documents found matching the query.")
 
 
 class TestTheMcpServer:

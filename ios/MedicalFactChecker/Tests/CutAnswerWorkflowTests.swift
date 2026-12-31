@@ -171,7 +171,12 @@ final class CutAnswerWorkflowTests: XCTestCase {
 
         // No concept, or none with a term: a query of the filters alone would
         // search everything that has an abstract
-        for empty in [#"{"concepts": []}"#, #"{"concepts": [{"name": "aspirin"}]}"#, #"{"concepts": [{"keywords": []}]}"#] {
+        // (blank terms are none, for the structured reader and the legacy one, #846)
+        for empty in [
+            #"{"concepts": []}"#, #"{"concepts": [{"name": "aspirin"}]}"#, #"{"concepts": [{"keywords": []}]}"#,
+            #"{"concepts": [{"name": "x", "mesh_terms": [""], "keywords": [" "]}]}"#,
+            #"{"concepts": [{"mesh_terms": [""], "keywords": [" "]}]}"#,
+        ] {
             AlwaysCutProtocol.wholeAnswer = empty
             let session = FactCheckSession(claim: "Aspirin prevents stroke")
             let workflow = workflow(for: session)

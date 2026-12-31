@@ -95,7 +95,8 @@ from ..agents import (
     LiteCitationAgent,
     LiteReportingAgent,
 )
-from ..exceptions import SearchFailedError
+from ..exceptions import QueryConversionError, SearchFailedError
+from ..query_converter import keyword_search_notice
 from ..search_failures import (
     combined_shortfalls,
     describe_search_shortfalls,
@@ -312,6 +313,10 @@ class WorkflowWorker(QThread):
                     # review as an error, never as "No documents found".
                     logger.warning(f"Search failed: {e}")
                     self.error.emit("search", format_search_failure_message(e))
+                    return
+                except QueryConversionError as e:
+                    # Nor is one whose query the model was never asked for (#850)
+                    self.error.emit("search", str(e))
                     return
 
                 metadata.search_shortfalls = retrieval_shortfalls_from_metadata(
@@ -1042,6 +1047,10 @@ class WorkflowWorker(QThread):
             message: Why there is no report.
             metadata: The workflow's metadata so far.
         """
+        # After the message: the report tab knows one by how it opens
+        query_note = keyword_search_notice(self.question, metadata.pubmed_query)
+        if query_note:
+            message = f"{message} {query_note}"
         if self.retraction_screen is not None:
             # Innermost, so it follows the search and analysis notices; it
             # states the count, so the message itself does not
@@ -1281,6 +1290,18 @@ class SystematicReviewTab(QWidget):
         progress_group = QGroupBox("Progress")
         progress_layout = QVBoxLayout(progress_group)
 
+        # Shown when the question's keywords were searched for want of a usable
+        # query from the model (#850). It stays until the next run.
+        self.query_notice_label = QLabel()
+        self.query_notice_label.setWordWrap(True)
+        self.query_notice_label.setStyleSheet(
+            get_stylesheet_generator().label_stylesheet(
+                color=ThemeColors.WARNING_TEXT, bold=True
+            )
+        )
+        self.query_notice_label.setVisible(False)
+        progress_layout.addWidget(self.query_notice_label)
+
         # Shown when the search proceeded without part of its sources (#247).
         # Unlike the progress label, it stays until the next run.
         self.search_notice_label = QLabel()
@@ -1349,6 +1370,8 @@ class SystematicReviewTab(QWidget):
         self._citation_extraction_failures = None
         self._quality_assessments = {}
         self.quality_summary.setVisible(False)
+        self.query_notice_label.clear()
+        self.query_notice_label.setVisible(False)
         self.search_notice_label.clear()
         self.search_notice_label.setVisible(False)
         self._analysis_notices = []
@@ -1394,6 +1417,7 @@ class SystematicReviewTab(QWidget):
 
         # Connect worker audit trail signals to tab signals
         self._worker.query_generated.connect(self.query_generated)
+        self._worker.query_generated.connect(self._on_query_generated)
         self._worker.document_scored.connect(self._on_document_scored)
         self._worker.citation_extracted.connect(self.citation_extracted)
         self._worker.citation_extraction_recorded.connect(
@@ -1543,6 +1567,18 @@ class SystematicReviewTab(QWidget):
                 only once extraction has run to the end.
         """
         self._citation_extraction_failures = list(failures)
+
+    def _on_query_generated(self, query: str, question: str) -> None:
+        """Say when the question's keywords stood in for the model's query.
+
+        Args:
+            query: The query the search ran.
+            question: The research question.
+        """
+        notice = keyword_search_notice(question, query)
+        if notice:
+            self.query_notice_label.setText(notice)
+            self.query_notice_label.setVisible(True)
 
     def _on_search_incomplete(self, missing: str) -> None:
         """Tell the user the review is proceeding on an incomplete search.
@@ -1759,6 +1795,9 @@ class SystematicReviewTab(QWidget):
         self._preloaded_documents = documents
         self._preloaded_pubmed_query = pubmed_query
         self._preloaded_search_shortfalls = list(search_shortfalls or [])
+        # Left by an earlier review; the run says it again of its own query
+        self.query_notice_label.clear()
+        self.query_notice_label.setVisible(False)
         doc_count = len(documents)
         self.progress_label.setText(
             f"{doc_count} documents ready to score. Click 'Run Review' to continue."

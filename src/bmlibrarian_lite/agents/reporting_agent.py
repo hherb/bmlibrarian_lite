@@ -33,6 +33,7 @@ from ..analysis_failures import (
 from ..citation_text import full_text_summary
 from ..constants import GENERATION_MAX_TOKENS, REPORT_MAX_TOKENS
 from ..data_models import AnalysisShortfall, AnalysisStage, Citation, ReportMetadata
+from ..query_converter import keyword_search_notice
 from ..retraction_screen import RetractionRecord
 from ..retraction_text import (
     STATUS_UNREAD,
@@ -786,6 +787,9 @@ Key passages:
             f"- **Research Question:** {metadata.research_question}",
             f"- **PubMed Query:** `{metadata.pubmed_query}`",
         ]
+        query_note = keyword_search_notice(metadata.research_question, metadata.pubmed_query)
+        if query_note:
+            lines.append(f"- **Query Conversion:** {query_note}")
 
         # Add search date if available
         if metadata.pubmed_search_date:

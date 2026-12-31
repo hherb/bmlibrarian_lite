@@ -353,15 +353,18 @@ timeout, an outage) fails as a cut answer whose message leads with that failure
 (#849), carrying it as `retry_failure`; the agent does not send it again.
 Callers read it as that failure, never as a final cut (#842):
 `classify_llm_exception` classifies the failure, smart search reports a request
-that failed, the query expansion raises. An answer still cut fails, prose
+that failed, the query expansion and the question's own query conversion
+(`QueryConversionError`, #850) raise. An answer still cut fails, prose
 included: `TruncatedResponseError` names the limit and quotes the answer, and
 no part of it is read as the answer (smart search runs none of its queries, the
-query expansion adds none). Every cut answer is logged with its text and goes
-to the SQLite `cut_answers` table (`cut_answers_store.py`), one row per try
-(`attempt`), through the recorder that `cut_answers.set_recorder` sets (the
-GUI and MCP server set it),
-so real use re-measures the limits. The benchmarks call the client directly and
-keep fixed limits.
+query expansion adds none, and `LiteQueryConverter` searches the question's
+keywords, which `keyword_search_notice` tells the reader; it decides that from
+the question and the query, so nothing extra is stored). Every cut answer is
+logged with its text and goes to the SQLite `cut_answers` table
+(`cut_answers_store.py`), one row per try (`attempt`), through the recorder
+that `cut_answers.set_recorder` sets (the GUI and MCP server set it), so real
+use re-measures the limits. The benchmarks call the client directly and keep
+fixed limits.
 
 The apps apply the same rule in each `LLMService.chat` (iOS/macOS and Android,
 #831). They read a refused limit's maximum from a 400's message, in the

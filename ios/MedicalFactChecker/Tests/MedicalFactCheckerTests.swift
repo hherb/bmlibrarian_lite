@@ -796,6 +796,18 @@ final class ResponseParserStructuredQueryTests: XCTestCase {
         XCTAssertTrue(queries.isEmpty)
     }
 
+    func testParseStructuredQueryArrayDropsBlankTerms() {
+        let json = """
+        [
+          {"concepts": [{"name": "x", "mesh_terms": [""], "keywords": [" "]}]},
+          {"concepts": [{"name": "y", "mesh_terms": ["", " Aspirin "], "keywords": [" "]}]}
+        ]
+        """
+
+        let queries = ResponseParser.parseStructuredQueryArray(json)
+        XCTAssertEqual(queries.map(\.concepts), [[SearchConcept(name: "y", meshTerms: ["Aspirin"])]])
+    }
+
     func testParseStructuredQueryArrayMissingConceptsKey() {
         let json = """
         [

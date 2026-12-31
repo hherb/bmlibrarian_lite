@@ -260,12 +260,16 @@ relevant in it.
   answer, or thinking that never ends. A score cut off makes its document one
   that could not be scored, and citations cut off make it one that could not
   be read. A report cut off ends the review with an error; the dialog keeps
-  the cut answer under *Show Details*. A query conversion cut off is not
-  used: the question is searched with a query built from its keywords, and
-  the Queries tab shows it. If asking again fails (the provider unreachable,
-  a timeout), the error names that failure first. Every cut answer is logged
-  with its text and recorded in the `cut_answers` table of `metadata.db`,
-  one row per try.
+  the cut answer under *Show Details*. If asking again fails (the provider
+  unreachable, a timeout), the error names that failure first. Every cut
+  answer is logged with its text and recorded in the `cut_answers` table of
+  `metadata.db`, one row per try.
+- **A question the model wrote no usable query for** (the answer cut off,
+  declined, unreadable or without a search term) is searched with keywords
+  from the question instead. The review says so while it runs and in the
+  report's Methodology section, since such a search can miss relevant studies;
+  another Query Conversion model in Settings may do better. If the model could
+  not be reached at all, the search step fails and says why.
 - **An answer the model declined** ("The model declined to answer") is never
   asked again. Another model may answer what this one declined.
 

@@ -272,7 +272,9 @@ Several shortfalls join with `"; "`. Where they reach the reader:
   `retrieval_shortfalls` (empty when complete), each entry the persisted fields
   plus `description` (the clause). A failed call is an MCP **error result**
   (`isError`), its text a JSON object with `error`, `error_type` and, for a
-  failed search, `retrieval_shortfalls` and `advice`.
+  failed search, `retrieval_shortfalls` and `advice`. `search_query_note` says
+  when the question's keywords were searched for want of a usable query from
+  the model, and is null otherwise (#850).
 
 What to do next, in order, each at most once, joined with a single space:
 

@@ -21,7 +21,11 @@ from bmlibrarian_lite.config import LiteConfig
 from bmlibrarian_lite.constants import SHORT_ANSWER_MAX_TOKENS
 from bmlibrarian_lite.cut_answers import CutAnswer, raised_limit
 from bmlibrarian_lite.data_models import EvaluationErrorCode
-from bmlibrarian_lite.exceptions import OutputLimitExceededError, TruncatedResponseError
+from bmlibrarian_lite.exceptions import (
+    OutputLimitExceededError,
+    QueryConversionError,
+    TruncatedResponseError,
+)
 from bmlibrarian_lite.llm import LLMMessage, LLMResponse
 from bmlibrarian_lite.llm.data_types import STOP_REASON_MAX_TOKENS, STOP_REASON_REFUSAL
 from bmlibrarian_lite.storage import LiteStorage
@@ -604,3 +608,10 @@ class TestTheQuestionsOwnQuery:
         assert query.generation_model == "fallback"
         assert "declined to answer" in caplog.text
         assert len(client.limits) == 1
+
+    def test_a_query_answer_whose_retry_failed_fails_the_conversion(self, recorded: list[CutAnswer]) -> None:
+        """An outage, not an unusable answer: no keyword search stands in for it (#850)."""
+        client = Client(cut("{", QUERY_LIMIT, QUERY_LIMIT), ConnectionError("down"))
+
+        with pytest.raises(QueryConversionError):
+            search_agent_on(client).convert_query("Does aspirin prevent stroke?")

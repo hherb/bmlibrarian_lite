@@ -43,7 +43,7 @@ from .analysis_failures import failure_cause_text
 from .constants import SMART_SEARCH_MAX_QUERY_RETRIES
 from .data_models import ShortfallQuery
 from .exceptions import RefusedResponseError, SearchFailedError, TruncatedResponseError
-from .query_converter import MAX_TOTAL_QUERY_LENGTH, build_query_string
+from .query_converter import MAX_TOTAL_QUERY_LENGTH, build_query_string, term_strings
 from .search_failures import combined_shortfalls, retrieval_shortfalls_from_metadata
 from .smart_search_store import RunQuery
 from .utils import classify_analysis_exception
@@ -255,15 +255,15 @@ def _queries_from(data: Any) -> list[RunQuery]:
         usable = [
             c for c in concepts
             if isinstance(c, dict)
-            and _strings(c.get("mesh_terms")) + _strings(c.get("keywords"))
+            and term_strings(c.get("mesh_terms")) + term_strings(c.get("keywords"))
         ]
         if not usable:
             continue
         cleaned: list[dict[str, Any]] = [
             {
                 "name": str(c.get("name") or "").strip(),
-                "mesh_terms": _strings(c.get("mesh_terms")),
-                "keywords": _strings(c.get("keywords")),
+                "mesh_terms": term_strings(c.get("mesh_terms")),
+                "keywords": term_strings(c.get("keywords")),
             }
             for c in usable
         ]
@@ -424,13 +424,6 @@ def run_smart_search(
         # A request for more evidence that found nothing keeps nothing
         shortfalls = []
     return SmartSearchRound(tuple(found), tuple(ran), tuple(shortfalls), stopped)
-
-
-def _strings(value: object) -> list[str]:
-    """The non-empty strings of a list, stripped; nothing for anything else."""
-    if not isinstance(value, list):
-        return []
-    return [s.strip() for s in value if isinstance(s, str) and s.strip()]
 
 
 def _loads(answer: str) -> Any:

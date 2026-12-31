@@ -885,13 +885,18 @@ cause codes, and read a cut only from `length` and `max_tokens`; their query
 conversion searches the claim itself, as it does for an unreadable answer and
 for one that holds no search term, and the reader is told so: the query's
 record carries `claimSearched` (`claim_searched` on Android), and the notice
-is read from the session's query log (#843). A cut query answer whose retry
-failed is no such answer: it fails the step, as the same failure on the first
-request does (#843). A limit a provider refuses is read from Anthropic's,
-OpenAI's and DeepSeek's wording (the developer guide lists it). **A declined
-answer** (Anthropic's `refusal`) is `MODEL_REFUSED` (−15), never retried, and
-never kept as prose: what a model wrote before declining is not its answer.
-The cause code is Python only so far; the apps fail a refusal too (#819).
+is read from the session's query log (#843). The desktop searches the
+question's keywords instead, for a declined answer too, and says so beside the
+run, in the report's methodology and in both MCP tools' `search_query_note`
+(#850). A blank term is no search term, on all three: terms are trimmed and
+blank ones dropped where the answer is read (#846). A cut query answer whose
+retry failed is no such answer: it fails the step, as the same failure on the
+first request does (#843; the desktop's `QueryConversionError`, #850). A
+limit a provider refuses is read from Anthropic's, OpenAI's and DeepSeek's
+wording (the developer guide lists it). **A declined answer** (Anthropic's
+`refusal`) is `MODEL_REFUSED` (−15), never retried, and never kept as prose:
+what a model wrote before declining is not its answer. The cause code is
+Python only so far; the apps fail a refusal too (#819).
 
 **Spent retries are not a cause.** Every provider failure is retried, so each
 one reaches the agent wrapped in a `RetryExhaustedError`. Recording that

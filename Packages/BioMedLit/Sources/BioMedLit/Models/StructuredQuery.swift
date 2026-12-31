@@ -112,14 +112,21 @@ public struct SearchConcept: Codable, Sendable, Equatable {
 
     /// Initialize with name, MeSH terms, and keywords.
     ///
+    /// Terms are trimmed and blank ones dropped: a concept of blank terms has
+    /// none, and searched it would be no search at all (#846).
+    ///
     /// - Parameters:
     ///   - name: Human-readable name for this concept.
     ///   - meshTerms: MeSH (Medical Subject Headings) terms.
     ///   - keywords: Free-text keywords for title/abstract search.
     public init(name: String, meshTerms: [String] = [], keywords: [String] = []) {
         self.name = name
-        self.meshTerms = meshTerms
-        self.keywords = keywords
+        self.meshTerms = Self.nonBlank(meshTerms)
+        self.keywords = Self.nonBlank(keywords)
+    }
+
+    private static func nonBlank(_ terms: [String]) -> [String] {
+        terms.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }
 
     /// Check if this concept has any searchable terms.
