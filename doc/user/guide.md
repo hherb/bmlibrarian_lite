@@ -254,22 +254,23 @@ relevant in it.
   time with twice the last limit, never past what the model can produce. An
   answer that stopped short of its limit ran out of context window, which a
   larger limit would not change, so it is not asked again.
-- **An answer still cut off is never used in part.** The step fails with an
-  error that names the limit and quotes the cut answer, which usually shows
-  why it ran so long: a model repeating itself, a prompt that invites a long
-  answer, or thinking that never ends. A score cut off makes its document one
-  that could not be scored, and citations cut off make it one that could not
-  be read. A report cut off ends the review with an error; the dialog keeps
-  the cut answer under *Show Details*. If asking again fails (the provider
-  unreachable, a timeout), the error names that failure first. Every cut
-  answer is logged with its text and recorded in the `cut_answers` table of
-  `metadata.db`, one row per try.
+- **An answer still cut off is never used in part.** The step fails (only the
+  search query has a stand-in, below) with an error that names the limit and
+  quotes the cut answer, which usually shows why it ran so long: a model
+  repeating itself, a prompt that invites a long answer, or thinking that never
+  ends. A score cut off makes its document one that could not be scored, and
+  citations cut off make it one that could not be read. A report cut off ends
+  the review with an error; the dialog keeps the cut answer under *Show
+  Details*. If asking again fails (the provider unreachable, a timeout), the
+  error names that failure first. Every cut answer is logged with its text and
+  recorded in the `cut_answers` table of `metadata.db`, one row per try.
 - **A question the model wrote no usable query for** (the answer cut off,
-  declined, unreadable or without a search term) is searched with keywords
-  from the question instead. The review says so while it runs and in the
-  report's Methodology section, since such a search can miss relevant studies;
-  another Query Conversion model in Settings may do better. If the model could
-  not be reached at all, the search step fails and says why.
+  declined, unreadable, too long or without a search term) is searched with
+  keywords from the question instead. The review says so while it runs and in
+  the report's Methodology section, since such a search can miss relevant
+  studies; another Query Conversion model in Settings may do better. If the
+  request itself failed (the provider unreachable, its key refused, a timeout),
+  also when a cut answer was asked again, the search step fails and says why.
 - **An answer the model declined** ("The model declined to answer") is never
   asked again. Another model may answer what this one declined.
 

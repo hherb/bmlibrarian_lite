@@ -115,6 +115,7 @@ def workflow_worker(
     worker.error.connect(recorder.slot("error"))
     worker.finished.connect(recorder.slot("finished"))
     worker.search_incomplete.connect(recorder.slot("search_incomplete"))
+    worker.query_generated.connect(recorder.slot("query_generated"))
     return worker, recorder
 
 
@@ -170,6 +171,26 @@ class TestTheSystematicReviewWorker:
 
         [(message, _metadata)] = recorder.calls["finished"]
         assert message == f"No documents found for this query. {KEYWORD_SEARCH_TEXT}"
+
+    @pytest.mark.parametrize("preloaded", [False, True], ids=["a fresh search", "a re-run's documents"])
+    def test_the_tab_is_handed_the_query_and_its_question(
+        self, monkeypatch: pytest.MonkeyPatch, preloaded: bool
+    ) -> None:
+        """#850: the tab decides from both, in this order, whether keywords were searched."""
+        query = keyword_query(QUESTION)
+        session = session_with({"provider": "pubmed"})
+        session.query = query
+        worker, recorder = workflow_worker(monkeypatch, (session, [make_document("1")]))
+        if preloaded:
+            worker.preloaded_documents = [make_document("1")]
+            worker.pubmed_query = query
+
+        worker.run()
+
+        assert recorder.calls["query_generated"] == [(query, QUESTION)]
+        [(message, metadata)] = recorder.calls["finished"]
+        assert metadata.pubmed_query == query
+        assert KEYWORD_SEARCH_TEXT in message
 
     def test_an_incomplete_search_is_signalled_and_qualifies_the_outcome(
         self, monkeypatch: pytest.MonkeyPatch

@@ -515,6 +515,26 @@ class TestARound:
             delete(checkpoint.id)
             assert storage.get_smart_search_queries(checkpoint.id) == []
 
+    def test_a_questions_query_is_its_latest_runs_own(self, storage: LiteStorage) -> None:
+        """What Re-run searches: neither an older keyword query nor an alternative.
+
+        The keyword query sorts after every query of the model's, so it must
+        not be picked by its text (#850).
+        """
+        own, alternative = query_of(*A), query_of(*B)
+        storage.create_search_session(keyword_query(QUESTION), QUESTION)
+        storage.create_search_session(own, f" {QUESTION.upper()} ")
+        checkpoint = storage.create_checkpoint(research_question=QUESTION)
+        storage.create_search_session(alternative, QUESTION)
+        storage.record_smart_search_query(checkpoint.id, RunQuery("b", alternative))
+        storage.create_search_session("zinc[tiab]", "Another question?")
+
+        summaries = {s.question: s for s in storage.get_unique_research_questions()}
+
+        assert len(summaries) == 2
+        assert summaries[QUESTION].pubmed_query == own
+        assert summaries[QUESTION].run_count == 3
+
 
 class TestAnAlternativeSearchsLoss:
     """Never read as the source never having been searched (the contract's clauses)."""

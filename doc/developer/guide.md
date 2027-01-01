@@ -359,7 +359,8 @@ included: `TruncatedResponseError` names the limit and quotes the answer, and
 no part of it is read as the answer (smart search runs none of its queries, the
 query expansion adds none, and `LiteQueryConverter` searches the question's
 keywords, which `keyword_search_notice` tells the reader; it decides that from
-the question and the query, so nothing extra is stored). Every cut answer is
+the question and the query, so nothing extra is stored, and a change to
+`keyword_query` drops the notice from runs already stored). Every cut answer is
 logged with its text and goes to the SQLite `cut_answers` table
 (`cut_answers_store.py`), one row per try (`attempt`), through the recorder
 that `cut_answers.set_recorder` sets (the GUI and MCP server set it), so real

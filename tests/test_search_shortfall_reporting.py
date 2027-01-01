@@ -288,9 +288,11 @@ class TestTheMcpTools:
     """An agent calling MCP learns the search was incomplete, in words and in data."""
 
     def test_a_fact_check_report_leads_with_the_notice(self) -> None:
-        """The calling agent reads the qualification with the verdict."""
+        """The calling agent reads the qualifications with the verdict, the lost source first."""
         document = make_document()
-        context = mcp_context(incomplete_session(), [document])
+        session = incomplete_session()
+        session.query = keyword_query(QUESTION)
+        context = mcp_context(session, [document])
         context.scoring_agent.score_documents.return_value = ScoringOutcome(
             accepted=[ScoredDocument(document=document, score=5, explanation="Relevant.")],
             failed=[],
@@ -304,7 +306,8 @@ class TestTheMcpTools:
         result = _handle_fact_check({"claim": QUESTION}, context)
 
         assert result["report"].startswith(NOTICE_START)
-        assert result["report"].endswith("## Findings")
+        assert result["report"].endswith(f"\n\n> **Keyword search:** {KEYWORD_SEARCH_TEXT}\n\n## Findings")
+        assert result["search_query_note"] == KEYWORD_SEARCH_TEXT
         assert result["retrieval_shortfalls"] == EXPECTED_PAYLOAD_SHORTFALLS
 
     def test_a_fact_check_with_nothing_relevant_leads_with_the_notice(self) -> None:

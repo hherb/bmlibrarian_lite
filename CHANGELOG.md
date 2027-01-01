@@ -48,6 +48,24 @@ apps additionally carry their own store version tags (`swift_*`, `appstore_*`).
 
 ### Fixed
 
+- **Desktop: a question the model wrote no usable search query for is searched
+  with its keywords, and the reader is told (#850).** Before, only the log
+  said so. The review says it while it runs, when nothing was found and in the
+  report's Methodology section; the MCP tools `fact_check_claim` and
+  `search_literature` return it as `search_query_note`. **A request to the
+  model that failed now ends the review in the search step**, naming the cause
+  and what to do, where it used to search the keywords without a word.
+- **Desktop: a refused or missing API key, a rate limit and a server error are
+  named as such**, where Anthropic's and Ollama's own errors could read
+  "Unknown error occurred".
+- **Desktop: *Re-run* in Research Questions searches the question's latest
+  query.** It took the alphabetically last one, which could be an older one or
+  one of smart search's alternatives, and always was a keyword search if the
+  question ever had one.
+- **All platforms: a blank search term is none (#846).** An answer holding only
+  blank terms was searched as if it were the model's query; one blank term
+  among others went into the query. Terms are now trimmed and blank ones
+  dropped, in alternative queries too.
 - **Apps: a model's refusal is read as a refusal, and HyDE asks for less
   (#819).** Claude Haiku 5.5 refused 2 of 20 of Android's HyDE calls. The
   apps' prompts asked for a realistic abstract as if of a real published

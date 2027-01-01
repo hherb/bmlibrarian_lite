@@ -274,7 +274,8 @@ Several shortfalls join with `"; "`. Where they reach the reader:
   (`isError`), its text a JSON object with `error`, `error_type` and, for a
   failed search, `retrieval_shortfalls` and `advice`. `search_query_note` says
   when the question's keywords were searched for want of a usable query from
-  the model, and is null otherwise (#850).
+  the model, and is null otherwise (#850); `fact_check_claim`'s report says it
+  too, after the incomplete-search notice.
 
 What to do next, in order, each at most once, joined with a single space:
 

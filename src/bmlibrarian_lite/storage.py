@@ -2478,12 +2478,28 @@ class LiteStorage:
             List of ResearchQuestionSummary objects, most recent first
         """
         with self._sqlite_connection() as conn:
-            # Get unique questions with aggregated data
+            # Get unique questions with aggregated data. The query is the newest
+            # one that is not smart search's alternative.
+            # shortcut: an alternative a source failed on is not recorded as run,
+            # so it can be picked; mark alternatives in the session if that bites
             cursor = conn.execute(
-                """
+                f"""
                 SELECT
                     natural_language_query,
-                    MAX(query) as pubmed_query,
+                    (
+                        SELECT run.query
+                        FROM search_sessions run
+                        WHERE LOWER(TRIM(run.natural_language_query))
+                            = LOWER(TRIM(search_sessions.natural_language_query))
+                        ORDER BY run.query IN (
+                            SELECT alternative.query
+                            FROM {smart_search_store.TABLE} alternative
+                            JOIN review_checkpoints rc ON rc.id = alternative.checkpoint_id
+                            WHERE LOWER(TRIM(rc.research_question))
+                                = LOWER(TRIM(run.natural_language_query))
+                        ), run.created_at DESC
+                        LIMIT 1
+                    ) as pubmed_query,
                     MAX(created_at) as last_run_at,
                     SUM(document_count) as total_documents,
                     COUNT(*) as run_count

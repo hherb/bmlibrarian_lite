@@ -36,7 +36,8 @@ import re
 from collections.abc import Callable
 from typing import Any, Optional
 
-from bmlibrarian_lite.analysis_failures import failure_cause_text
+from bmlibrarian_lite.analysis_failures import failure_cause_text, redact_secrets
+from bmlibrarian_lite.data_models import EvaluationErrorCode
 from bmlibrarian_lite.exceptions import (
     QueryConversionError,
     RefusedResponseError,
@@ -63,7 +64,7 @@ KEYWORD_SEARCH_TEXT = (
 )
 #: Followed by the cause and what to do about it
 CONVERSION_FAILED_TEXT = (
-    "The question could not be turned into a search query: the model could not be asked for one."
+    "The question could not be turned into a search query: the request to the model failed."
 )
 
 _STOP_WORDS = frozenset({
@@ -158,6 +159,7 @@ class LiteQueryConverter:
             QueryConversionError: The request to the model failed, a cut
                 answer's retry included: nothing is known of its query, so
                 none is made up (#850).
+            ValueError: The question is empty.
         """
         if not question or not question.strip():
             raise ValueError("Question cannot be empty")
@@ -168,7 +170,7 @@ class LiteQueryConverter:
             data = self._parse_json(self.ask(LITE_QUERY_PROMPT.format(question=question)))
         except (TruncatedResponseError, RefusedResponseError) as e:
             if isinstance(e, TruncatedResponseError) and e.retry_failure is not None:
-                raise _not_asked(e) from e  # the retry's outage, not a long answer (#842)
+                raise _not_asked(e.retry_failure) from e  # not a long answer (#842)
             logger.warning("%s", e)  # our own text and the model's, never the provider's
             data = None
         except Exception as e:
@@ -290,19 +292,25 @@ class LiteQueryConverter:
         return isinstance(data, dict) and bool(build_query_string(data))
 
 
-def _not_asked(failure: Exception) -> QueryConversionError:
-    """The error for a request for the question's query that failed, logged by type.
+def _not_asked(failure: BaseException) -> QueryConversionError:
+    """The error for a request for the question's query that failed, which is logged.
 
     Args:
         failure: Why the request failed.
 
     Returns:
-        The error, naming the failure's cause and what to do about it.
+        The error, naming the failure's cause and what to do about it; a
+        cause with no name of its own is quoted, its credentials redacted.
     """
-    # the type only: provider text can carry a credential (#330)
-    logger.warning("The question's query could not be asked for (%s)", type(failure).__name__)
-    cause = failure_cause_text(classify_analysis_exception(failure))
-    return QueryConversionError(f"{CONVERSION_FAILED_TEXT} {cause}")
+    # redacted: provider text can carry a credential (#330)
+    detail = f"{type(failure).__name__}: {redact_secrets(str(failure))}"
+    logger.warning("The request for the question's query failed (%s)", detail)
+    code = classify_analysis_exception(failure)
+    message = f"{CONVERSION_FAILED_TEXT} {failure_cause_text(code)}"
+    if code in (EvaluationErrorCode.UNKNOWN_ERROR, EvaluationErrorCode.INTERNAL_ERROR):
+        # "Try again later" alone never installs a missing model
+        message = f"{message} The error was: {detail}"
+    return QueryConversionError(message)
 
 
 def keyword_query(question: str) -> str:
@@ -313,7 +321,8 @@ def keyword_query(question: str) -> str:
 
     Returns:
         A PubMed query; the same one for the same question, which
-        :func:`keyword_search_notice` relies on.
+        :func:`keyword_search_notice` relies on. Building it differently
+        drops the notice from runs already stored.
     """
     words = re.findall(r'\b[a-zA-Z]{3,}\b', question.lower())
     keywords = [w for w in words if w not in _STOP_WORDS][:MAX_FALLBACK_KEYWORDS]

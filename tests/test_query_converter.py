@@ -12,11 +12,14 @@ the reader is told; a request that failed is a failure (#850).
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any
 
 import pytest
 
+from bmlibrarian_lite.data_models import EvaluationErrorCode
 from bmlibrarian_lite.exceptions import (
+    APIError,
     QueryConversionError,
     RefusedResponseError,
     TruncatedResponseError,
@@ -30,6 +33,7 @@ from bmlibrarian_lite.query_converter import (
     keyword_query,
     keyword_search_notice,
 )
+from bmlibrarian_lite.utils import classify_analysis_exception
 
 QUESTION = "Does aspirin prevent stroke?"
 KEYWORDS = "aspirin[tiab] AND prevent[tiab] AND stroke[tiab] AND hasabstract"
@@ -149,6 +153,26 @@ class TestAnUnusableAnswer:
         assert query.startswith("((aspirin[tiab]))")
         assert keyword_search_notice(QUESTION, query) is None
 
+    @pytest.mark.parametrize("answer", [
+        'Here it is:\n```json\n{"concepts": [{"keywords": ["aspirin"]}]}\n```',
+        'Sure. {"concepts": [{"keywords": ["aspirin"]}]} Anything else?',
+        '{"concepts": [{"keywords": ["aspirin",],},],}',
+    ], ids=["in a code fence", "in prose", "trailing commas"])
+    def test_a_query_written_untidily_is_still_the_models(self, answer: str) -> None:
+        """As local models write it; keywords would be searched, and blamed on the model."""
+        assert convert(answer).startswith("((aspirin[tiab]))")
+
+    @pytest.mark.parametrize(("question", "query"), [
+        ("Does daily aspirin prevent recurrent ischemic stroke after surgery?",
+         "daily[tiab] AND aspirin[tiab] AND prevent[tiab] AND recurrent[tiab] AND ischemic[tiab]"
+         " AND hasabstract"),
+        ("\u963f\u53f8\u5339\u6797?", '"\u963f\u53f8\u5339\u6797?"[tiab]'),
+    ], ids=["its first five keywords", "no word of Latin letters"])
+    def test_the_keyword_query_is_what_stored_runs_hold(self, question: str, query: str) -> None:
+        """Literal: built differently, it would drop the notice from runs already stored."""
+        assert keyword_query(question) == query
+        assert keyword_search_notice(question, query) == KEYWORD_SEARCH_TEXT
+
     @pytest.mark.parametrize("question", ["", "  "])
     def test_no_question_recorded_is_no_keyword_search(self, question: str) -> None:
         """A report's metadata may name neither."""
@@ -172,3 +196,79 @@ class TestAFailedRequest:
         assert "Check that the model provider is reachable" in message
         assert "sk-secret" not in message
         assert raised.value.__cause__ is failure
+
+    @pytest.mark.parametrize(("failure", "advice"), [
+        (APIError("no", status_code=401), "check the API key in Settings"),
+        (APIError("no", status_code=429), "wait a minute and try again"),
+    ], ids=["a refused key", "a rate limit"])
+    @pytest.mark.parametrize("retried", [False, True], ids=["the request", "a cut answer's retry"])
+    def test_the_advice_is_the_failures_own(
+        self, failure: Exception, advice: str, retried: bool
+    ) -> None:
+        """Never one advice for every failure."""
+        raised_by_ask = (
+            TruncatedResponseError("cut", content="", retry_failure=failure) if retried else failure
+        )
+        with pytest.raises(QueryConversionError, match=advice):
+            convert(raised_by_ask)
+
+    def test_the_log_names_the_failure_without_its_credentials(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A cut answer's failed retry is logged as that failure, not as the cut."""
+        down = ConnectionError("down api_key=hunter22")
+        with caplog.at_level(logging.WARNING), pytest.raises(QueryConversionError):
+            convert(TruncatedResponseError("cut", content="", retry_failure=down))
+
+        assert "ConnectionError: down api_key=" in caplog.text
+        assert "hunter22" not in caplog.text
+
+    def test_a_cause_we_cannot_name_is_quoted_without_its_credentials(self) -> None:
+        """A model that is not installed must not read only "Unknown error ... Try again later"."""
+        with pytest.raises(QueryConversionError) as raised:
+            convert(RuntimeError("model 'nope' not found, api_key=hunter22"))
+
+        assert "RuntimeError: model 'nope' not found" in str(raised.value)
+        assert "hunter22" not in str(raised.value)
+
+
+class ProviderStatusError(Exception):
+    """An SDK's status error, as ``anthropic`` and ``ollama`` raise it."""
+
+    def __init__(self, status_code: int) -> None:
+        """Keep the status."""
+        super().__init__("Error")
+        self.status_code = status_code
+
+
+class TestWhyAProviderFailed:
+    """The SDKs' own exceptions are classified, so the advice can be acted on."""
+
+    @pytest.mark.parametrize(("failure", "cause"), [
+        (ProviderStatusError(401), EvaluationErrorCode.API_AUTH_ERROR),
+        (ProviderStatusError(403), EvaluationErrorCode.API_AUTH_ERROR),
+        (ProviderStatusError(429), EvaluationErrorCode.API_RATE_LIMIT),
+        (ProviderStatusError(500), EvaluationErrorCode.API_SERVER_ERROR),
+        (ProviderStatusError(529), EvaluationErrorCode.API_SERVER_ERROR),
+        (ProviderStatusError(404), EvaluationErrorCode.UNKNOWN_ERROR),
+        (TypeError("'NoneType' object is not iterable"), EvaluationErrorCode.INTERNAL_ERROR),
+    ])
+    def test_it_is_classified_by_its_status(
+        self, failure: Exception, cause: EvaluationErrorCode
+    ) -> None:
+        """A type error of our own stays ours."""
+        assert classify_analysis_exception(failure) is cause
+
+    def test_a_missing_key_is_a_credentials_failure(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        """Asked of the real SDK, which raises a bare TypeError before any request."""
+        anthropic = pytest.importorskip("anthropic")
+        for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+            monkeypatch.delenv(name, raising=False)
+        client = anthropic.Anthropic(api_key="x", base_url="http://127.0.0.1:9", max_retries=0)
+        client.api_key = None
+        with pytest.raises(TypeError) as raised:
+            client.messages.create(
+                model="m", max_tokens=1, messages=[{"role": "user", "content": "q"}]
+            )
+
+        assert classify_analysis_exception(raised.value) is EvaluationErrorCode.API_AUTH_ERROR

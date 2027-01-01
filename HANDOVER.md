@@ -165,23 +165,24 @@ have landed):
   `LLMError.cut`; Android `LLMError.TruncatedResponseError`). **A failed retry
   is that failure, never a final cut**: `retry_failure` / `retryFailure` holds
   it and the message leads with it. The apps name it by status or type only,
-  the desktop quotes it redacted. Never go through `_chat_response`
-  (benchmarks keep fixed limits). Android's scorer must never read a cut error
-  as unreadable or transient (its checks match messages, and the quote can say
-  "json"). **OpenAI is sent `max_completion_tokens`** on both apps. **A
-  refusal** fails as `LLMError.refused`/`RefusedError`, never retried (#819).
-  Deferred: #834.
+  the desktop quotes it redacted. Desktop agents never call `_chat_response`,
+  which asks no cut answer again; the benchmarks call the client directly, with
+  fixed limits. Android's scorer must never read a cut error as unreadable or
+  transient (its checks match messages, and the quote can say "json"). **OpenAI
+  is sent `max_completion_tokens`** on both apps. **A refusal** fails as
+  `LLMError.refused`/`RefusedError`, never retried (#819). Deferred: #834.
 - **Query conversion says what it searched** (#843 apps, #850 desktop). An
-  unusable answer (unreadable, cut, or with no search term, a blank one being
-  none: #846, all three) searches the claim itself on the apps
-  (`ResponseParser.claimQuery`, in each provider's syntax; iOS quotes
+  unusable answer (unreadable, cut, too long on the desktop, or with no search
+  term, a blank one being none: #846, all three) searches the claim itself on
+  the apps (`ResponseParser.claimQuery`, in each provider's syntax; iOS quotes
   `PubMedFilters.clinicalPublicationFilter`'s types so `QueryTranslator` maps
   them) and the question's keywords on the desktop, **and the reader is told**:
   the apps by `claimSearched` in the session's query log (in memory until the
   search records it, #847), the desktop by `keyword_search_notice`, decided
-  from the question and query, nothing stored. **A failed request, a cut
-  answer's retry included, fails the step** (desktop `QueryConversionError`).
-  A declined answer falls back on the desktop and fails on the apps.
+  from the question and query, nothing stored (so **changing `keyword_query`
+  drops it from stored runs**). **A failed request, a cut answer's retry
+  included, fails the step** (desktop `QueryConversionError`). A declined
+  answer falls back on the desktop and fails on the apps.
 - **Every search query a fact check ran** (apps, PR #810): not yet seen on a device.
 - **Strict service JSON** (#781, #784): every service's JSON but esearch is
   read strictly (desktop `search_failures.strict_response_json`, **a test
@@ -256,9 +257,9 @@ have landed):
     settings-dialog thread. **`lint_delta.py`** diffs against the merge base;
     ruff config stays in `[tool.ruff.lint]`.
   - **Cross-platform parity drift guard** (#105). Python is canonical; read
-    `transparency_parity/README.md` before touching a pattern; keep
-    `inputs.dir` in `app/build.gradle.kts`; don't reword the pattern fixtures;
-    Kotlin's `negatedOpennessPatterns` stays declared before
+    `doc/cross_platform/transparency_parity/README.md` before touching a
+    pattern; keep `inputs.dir` in `app/build.gradle.kts`; don't reword the
+    pattern fixtures; Kotlin's `negatedOpennessPatterns` stays declared before
     `restrictedPatterns`.
 
 ## Potential follow-ups
@@ -280,7 +281,8 @@ Open issues by family; each issue carries the detail. None blocks another.
   from claim and query, as the desktop now does), **#851** the apps' error
   queues label by words in the quoted text, **#844** test gaps, **#839** an
   over-maximum first request is UNKNOWN_ERROR, **#635** item 2 (a cut-off flag
-  in the MCP payloads).
+  in the MCP payloads), **#860** the desktop conversion's (its one request is not
+  retried: the maintainer's call).
 - **From bmlib's JATS work (Swift, Android unread):** **#855** a `<break/>`
   joins the words around it, **#856** several `<table>`s in one wrap are
   pooled and wider rows cut. **#854** share the Retraction Watch copy through

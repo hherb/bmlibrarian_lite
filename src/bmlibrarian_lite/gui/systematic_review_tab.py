@@ -315,7 +315,7 @@ class WorkflowWorker(QThread):
                     self.error.emit("search", format_search_failure_message(e))
                     return
                 except QueryConversionError as e:
-                    # Nor is one whose query the model was never asked for (#850)
+                    # Nor is one whose request for a query failed (#850)
                     self.error.emit("search", str(e))
                     return
 
@@ -1291,7 +1291,7 @@ class SystematicReviewTab(QWidget):
         progress_layout = QVBoxLayout(progress_group)
 
         # Shown when the question's keywords were searched for want of a usable
-        # query from the model (#850). It stays until the next run.
+        # query from the model (#850). It stays until the next run is set up.
         self.query_notice_label = QLabel()
         self.query_notice_label.setWordWrap(True)
         self.query_notice_label.setStyleSheet(

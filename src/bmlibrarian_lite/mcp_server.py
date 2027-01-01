@@ -657,6 +657,8 @@ def _handle_fact_check(
         the retraction notice follows those.
 
     Raises:
+        QueryConversionError: If the request to the model for a search query
+            failed; nothing was searched (#850).
         SearchFailedError: If failures left the search with nothing; the
             server returns it as an error, never as "No documents found".
         AnalysisFailedError: If no document could be scored at all; the
@@ -824,6 +826,8 @@ def _handle_search(args: dict[str, Any], ctx: _AgentsContext) -> dict[str, Any]:
         checked) and ``retrieval_shortfalls``.
 
     Raises:
+        QueryConversionError: If the request to the model for a search query
+            failed; nothing was searched (#850).
         SearchFailedError: If failures left the search with nothing.
     """
     query = args["query"]
