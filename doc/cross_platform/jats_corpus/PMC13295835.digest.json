@@ -186,10 +186,10 @@
       "label" : "Figure 2"
     }
   ],
-  "htmlScalarCount" : 35779,
+  "htmlScalarCount" : 35785,
   "issue" : "6",
   "journal" : "BMJ Open",
-  "markdownScalarCount" : 31019,
+  "markdownScalarCount" : 31025,
   "pages" : "",
   "pmcId" : "PMC13295835",
   "pmid" : "42336790",
@@ -243,7 +243,7 @@
       ],
       "label" : "Table 1",
       "markdownColumnCount" : 5,
-      "markdownDigest" : "12668ed40a6de43486ce07638890dc20c4778ec2839a466b42ee919d99ad0843",
+      "markdownDigest" : "5e6621896d4e89a60033341afce30410f610e733c14fd3ca46854fe209741f1a",
       "markdownRowCount" : 15
     }
   ],

@@ -48,8 +48,9 @@ others may, when a record could not be read).
   bmlib work first, and it waits on the maintainer's decisions (the spike's
   four, record replacement first). Still unmeasured: other providers, scan
   speed, a real phone.
-- **The desktop (#789)** waits for a bmlib release carrying `bmlib.library`
-  (not in 0.13.0; the desktop pins PyPI only).
+- **The desktop (#789) is unblocked**: bmlib 0.15.1 on PyPI carries
+  `bmlib.library` (0.13.0, the desktop's floor, does not). Raise the floor
+  with the next bmlib sync, which says what the new version moves.
 - **Owed by the maintainer: the sandboxed click-throughs**: 3a's (plan Task 4
   Step 5), 3b's (plan; also: does a hanging iCloud dataless read block the
   service actor's fetches?), 3c's (plan Task 4 Step 3), 3d's (plan *Owed*).
@@ -139,6 +140,12 @@ have landed):
 
 ## Recently landed (context)
 
+- **Table cells in the apps' JATS parsers** (#855, #856; rules in
+  `doc/cross_platform/jats_parsing.md`, *Line breaks* and *Table Handling*): a
+  `<break/>` or a paragraph's edge in a cell no longer joins words or numbers
+  (`JATSLineBreaks`), each `<table>` of a wrap is a panel under its own header,
+  no wide row is cut, `colspan` is bounded. **A text an app already stored
+  keeps its old rendering until it is fetched again.**
 - **MANTA-4B shadow stage** (`tools/manta_server/README.md`): with a MANTA URL
   set (macOS: localhost only), every LLM-scored paper is judged in the
   background (`manta_judgements`, `Document.manta*`). **Benchmark** (PRs #812,
@@ -172,17 +179,15 @@ have landed):
   is sent `max_completion_tokens`** on both apps. **A refusal** fails as
   `LLMError.refused`/`RefusedError`, never retried (#819). Deferred: #834.
 - **Query conversion says what it searched** (#843 apps, #850 desktop). An
-  unusable answer (unreadable, cut, too long on the desktop, or with no search
-  term, a blank one being none: #846, all three) searches the claim itself on
-  the apps (`ResponseParser.claimQuery`, in each provider's syntax; iOS quotes
-  `PubMedFilters.clinicalPublicationFilter`'s types so `QueryTranslator` maps
-  them) and the question's keywords on the desktop, **and the reader is told**:
-  the apps by `claimSearched` in the session's query log (in memory until the
-  search records it, #847), the desktop by `keyword_search_notice`, decided
-  from the question and query, nothing stored (so **changing `keyword_query`
-  drops it from stored runs**). **A failed request, a cut answer's retry
-  included, fails the step** (desktop `QueryConversionError`). A declined
-  answer falls back on the desktop and fails on the apps.
+  unusable answer searches the claim itself on the apps
+  (`ResponseParser.claimQuery`) and the question's keywords on the desktop,
+  **and the reader is told**: the apps by `claimSearched` in the query log (in
+  memory until the search records it, #847), the desktop by
+  `keyword_search_notice`, decided from the question and query, nothing stored
+  (so **changing `keyword_query` drops it from stored runs**). **A failed
+  request, a cut answer's retry included, fails the step** (desktop
+  `QueryConversionError`). A declined answer falls back on the desktop and
+  fails on the apps.
 - **Every search query a fact check ran** (apps, PR #810): not yet seen on a device.
 - **Strict service JSON** (#781, #784): every service's JSON but esearch is
   read strictly (desktop `search_failures.strict_response_json`, **a test
@@ -283,10 +288,12 @@ Open issues by family; each issue carries the detail. None blocks another.
   over-maximum first request is UNKNOWN_ERROR, **#635** item 2 (a cut-off flag
   in the MCP payloads), **#860** the desktop conversion's (its one request is not
   retried: the maintainer's call).
-- **From bmlib's JATS work (Swift, Android unread):** **#855** a `<break/>`
-  joins the words around it, **#856** several `<table>`s in one wrap are
-  pooled and wider rows cut. **#854** share the Retraction Watch copy through
-  the paper library.
+- **From bmlib's JATS work:** **#861** the desktop renders a table as its
+  caption only, so no model sees a table's numbers (the largest of these),
+  **#862** the apps read 10⁵ as 105, **#162** the apps never read `rowspan`.
+  **#854** share the Retraction Watch copy through the paper library.
+- **The next bmlib sync** (0.13.0 → 0.15.1, the red `bmlib drift` job): 72
+  issues and 32 unnumbered changelog entries to triage on 2027-01-01.
 - **From the bmlib syncs.** PR #757's issues are fixed and unreleased (a
   0.6.1 is the maintainer's call; PRs #765–#767, #771, #774, #775). Still
   deferred: #768, #769 (apps' Ollama), #770 (prompts ask for null), #773

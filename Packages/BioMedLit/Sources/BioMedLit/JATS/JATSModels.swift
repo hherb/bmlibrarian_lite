@@ -574,17 +574,30 @@ struct TableBuilder {
     /// text that survives into the rendered table, so dropping it leaves the
     /// reader with `12.3a` and no way to tell which footnote `a` is (#157).
     var pendingFootnoteLabel = ""
-    var headerRows: [[String]] = []
-    var bodyRows: [[String]] = []
+
+    /// The rows of one `<table>`.
+    struct Panel {
+        var header: [[String]] = []
+        var body: [[String]] = []
+    }
+
+    /// Stands between two panels' markdown tables.
+    static let panelSeparator = "\n\n"
+
+    /// One panel per `<table>` of the `<table-wrap>` (#856). Tables inside an
+    /// `<alternatives>` are all kept: deposits group panels there, not versions.
+    private var panels = [Panel()]
     var currentRow: [String] = []
     var currentCellText = ""
+    /// What parts the open cell's next text from what it holds.
+    private var cellGap: Character?
     var inHeader = false
     var inBody = false
     var inRow = false
     var inCell = false
 
-    // Track if current row has <th> cells (for tables without <thead>)
-    var currentRowHasHeaderCells = false
+    // Track if current row holds <th> cells only (for tables without <thead>)
+    var currentRowIsAllHeaderCells = true
 
     // List tracking for proper formatting
     var inList = false
@@ -608,6 +621,13 @@ struct TableBuilder {
         pendingFootnoteLabel = ""
     }
 
+    /// Open a panel, unless the last one holds no row yet.
+    mutating func startPanel() {
+        if let last = panels.last, !last.header.isEmpty || !last.body.isEmpty {
+            panels.append(Panel())
+        }
+    }
+
     mutating func startHeader() {
         inHeader = true
         inBody = false
@@ -629,33 +649,36 @@ struct TableBuilder {
     mutating func startRow() {
         inRow = true
         currentRow = []
-        currentRowHasHeaderCells = false
+        currentRowIsAllHeaderCells = true
     }
 
     mutating func endRow() {
         if inRow && !currentRow.isEmpty {
-            // If in explicit header OR row has <th> cells and we haven't started body yet
-            if inHeader || (currentRowHasHeaderCells && !inBody && headerRows.isEmpty) {
-                headerRows.append(currentRow)
+            // Without a <thead>, only a first row made of <th> cells alone is a
+            // header: a lone <th> is a row's label.
+            let panel = panels.count - 1
+            let isFirst = panels[panel].header.isEmpty && panels[panel].body.isEmpty
+            if inHeader || (currentRowIsAllHeaderCells && !inBody && isFirst) {
+                panels[panel].header.append(currentRow)
             } else {
-                bodyRows.append(currentRow)
+                panels[panel].body.append(currentRow)
             }
         }
         inRow = false
         currentRow = []
-        currentRowHasHeaderCells = false
+        currentRowIsAllHeaderCells = true
     }
 
     mutating func startCell(isHeader: Bool = false, colspan: Int = 1) {
         inCell = true
         currentCellText = ""
+        cellGap = nil
         currentColspan = max(1, colspan)
         inList = false
         listItemNumber = 0
         pendingListItem = false
-        // Mark as header row if explicitly a <th> cell OR if we're inside <thead>
-        if isHeader || inHeader {
-            currentRowHasHeaderCells = true
+        if !isHeader {
+            currentRowIsAllHeaderCells = false
         }
     }
 
@@ -663,10 +686,7 @@ struct TableBuilder {
         if inCell {
             // Normalize cell content: collapse all whitespace to single spaces
             // and escape pipe characters that would break table formatting
-            let normalized = currentCellText
-                .components(separatedBy: .whitespacesAndNewlines)
-                .filter { !$0.isEmpty }
-                .joined(separator: " ")
+            let normalized = Self.collapseWhitespace(currentCellText)
                 .replacingOccurrences(of: "|", with: "\\|")
             currentRow.append(normalized)
 
@@ -710,6 +730,29 @@ struct TableBuilder {
         }
     }
 
+    private static func collapseWhitespace(_ text: String) -> String {
+        text.components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+    }
+
+    /// Part the open cell's next text from what it holds, once; a space wins
+    /// over a paragraph's edge.
+    mutating func partCellText(_ gap: Character) {
+        if inCell, !currentCellText.isEmpty, cellGap != " " {
+            cellGap = gap
+        }
+    }
+
+    /// Mark a `<break/>` in the open cell, decided when the table ends.
+    mutating func breakCellLine() {
+        guard inCell, !currentCellText.isEmpty, !pendingListItem else { return }
+        // A paragraph's edge beside a break is one break, not two.
+        if cellGap == " " { currentCellText += " " }
+        cellGap = nil
+        currentCellText.append(JATSLineBreaks.mark)
+    }
+
     mutating func appendCellText(_ text: String) {
         if inCell {
             // Normalize whitespace within cell text to prevent line breaks
@@ -733,6 +776,11 @@ struct TableBuilder {
                 pendingListItem = false
             }
 
+            let isSecondBreak = cellGap == JATSLineBreaks.mark && currentCellText.last == cellGap
+            if let gap = cellGap, !isSecondBreak {
+                currentCellText.append(gap)
+            }
+            cellGap = nil
             currentCellText += normalized
         }
     }
@@ -742,58 +790,51 @@ struct TableBuilder {
             id: id,
             label: label,
             caption: caption,
-            markdownContent: buildMarkdownTable(),
+            markdownContent: buildMarkdown(),
             footnotes: footnotes
         )
     }
 
-    /// Convert table rows to markdown table format.
-    private func buildMarkdownTable() -> String {
-        guard !headerRows.isEmpty || !bodyRows.isEmpty else {
-            return ""
+    /// The panels as markdown tables, each under its own header.
+    private func buildMarkdown() -> String {
+        // Settled here because a break may need a `+` printed in a later row.
+        var panels = panels
+        let cells = panels.flatMap { ($0.header + $0.body).flatMap { $0 } }
+        if cells.contains(where: { $0.contains(JATSLineBreaks.mark) }) {
+            let signed = JATSLineBreaks.signedWords(in: cells)
+            func settle(_ rows: [[String]]) -> [[String]] {
+                rows.map { $0.map { Self.collapseWhitespace(JATSLineBreaks.settle($0, signed: signed)) } }
+            }
+            panels = panels.map { Panel(header: settle($0.header), body: settle($0.body)) }
         }
+        return panels.map(Self.buildMarkdownTable).filter { !$0.isEmpty }
+            .joined(separator: Self.panelSeparator)
+    }
 
-        var lines: [String] = []
-
-        // Determine column count from header or body
+    private static func buildMarkdownTable(_ panel: Panel) -> String {
+        // The first rows set the width, and a later row widens it as far as its
+        // last cell with text: no text is cut, and the empty cells of a note's
+        // over-declared colspan add no column.
+        let rows = panel.header + panel.body
         let columnCount = max(
-            headerRows.first?.count ?? 0,
-            bodyRows.first?.count ?? 0
+            panel.header.first?.count ?? 0,
+            panel.body.first?.count ?? 0,
+            rows.map { ($0.lastIndex { !$0.isEmpty } ?? -1) + 1 }.max() ?? 0
         )
         guard columnCount > 0 else { return "" }
 
-        // Add header rows
-        if !headerRows.isEmpty {
-            for row in headerRows {
-                let paddedRow = padRow(row, to: columnCount)
-                lines.append("| " + paddedRow.joined(separator: " | ") + " |")
-            }
-            // Add separator line after header
-            let separator = Array(repeating: "---", count: columnCount)
-            lines.append("| " + separator.joined(separator: " | ") + " |")
-        } else {
-            // No header - create empty header for valid markdown
-            let emptyHeader = Array(repeating: "", count: columnCount)
-            lines.append("| " + emptyHeader.joined(separator: " | ") + " |")
-            let separator = Array(repeating: "---", count: columnCount)
-            lines.append("| " + separator.joined(separator: " | ") + " |")
+        let missing = rows.reduce(0) { $0 + max(0, columnCount - $1.count) }
+        let isPadded = missing <= BioMedLitConstants.maxTablePaddingCells
+        func line(_ row: [String]) -> String {
+            let padding = isPadded ? max(0, columnCount - row.count) : 0
+            let cells = row.prefix(columnCount) + Array(repeating: "", count: padding)
+            return "| " + cells.joined(separator: " | ") + " |"
         }
 
-        // Add body rows
-        for row in bodyRows {
-            let paddedRow = padRow(row, to: columnCount)
-            lines.append("| " + paddedRow.joined(separator: " | ") + " |")
-        }
-
-        return lines.joined(separator: "\n")
-    }
-
-    /// Pad or truncate a row to the specified column count.
-    private func padRow(_ row: [String], to count: Int) -> [String] {
-        if row.count >= count {
-            return Array(row.prefix(count))
-        }
-        return row + Array(repeating: "", count: count - row.count)
+        // Valid markdown needs a header, so a table without one gets an empty one.
+        let header = panel.header.isEmpty ? [Array(repeating: "", count: columnCount)] : panel.header
+        let separator = Array(repeating: "---", count: columnCount)
+        return (header + [separator] + panel.body).map(line).joined(separator: "\n")
     }
 }
 

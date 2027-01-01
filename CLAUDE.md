@@ -123,13 +123,13 @@ tools/manta_server/   # Stand-alone MANTA-4B server: localhost HTTP, ledger, rep
 - domain: Models (incl. SearchQueryRecord), WorkflowState, workflow/ (scoring, searching, reporting; FullTextAutoFetch; SessionQueryLog, a session's queries read and recorded)
 - ui: Compose screens + ViewModels (factcheck, report, history, settings, fulltext, onboarding); common/
 - ui/factcheck/components: DocumentCard (with transparency), SortingControls, RetractionBadge (RETRACTED / CONCERN / NOT CHECKED), SearchQueriesCard (every search query); ui/fulltext/components: FullTextSourceBadge
-- util: jats/ (JATSXMLParser, JATSModels), OllamaContext (`num_ctx` per request), CostCalculator, ResponseParser, PdfExporter; retraction/ (Crossref lookups, Retraction Watch index, checker, sentences, RetractionService; checks per paper in Room `retraction_checks`)
+- util: jats/ (JATSXMLParser, JATSModels, JATSLineBreaks), OllamaContext (`num_ctx` per request), CostCalculator, ResponseParser, PdfExporter; retraction/ (Crossref lookups, Retraction Watch index, checker, sentences, RetractionService; checks per paper in Room `retraction_checks`)
 - di: Hilt modules (App, Workflow, Network, Database)
 
 ## BioMedLit Swift Package (`Packages/BioMedLit/`)
 
 Shared iOS/macOS components:
-- `JATS/`: XML parsing → HTML/Markdown (JATSXMLParser, JATSModels)
+- `JATS/`: XML parsing → HTML/Markdown (JATSXMLParser, JATSModels, JATSLineBreaks)
 - `Services/`: EuropePMCService, PubMedService (MeSH, MEDLINE status, indexing method), FullTextService (split by concern into `FullTextService+<concern>.swift` extensions), PMCOpenData (PMC's open-data bucket), OpenAlex, CORE (extracted text), Elsevier (PDFs, with a key), KeyedServiceSession (CORE's and Elsevier's session state), BotWalls (bot-wall challenge pages), PDFTitleCheck (another article's PDF), MantaService (the local MANTA server)
 - `Transparency/`: Study transparency analysis
   - `Analysis/`: TransparencyScorer, FundingAnalyzer, COIAnalyzer, DataAvailabilityAnalyzer, TrialComplianceAnalyzer

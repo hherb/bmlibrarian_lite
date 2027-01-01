@@ -533,6 +533,12 @@ public enum BioMedLitConstants {
     /// Minimum PMID length for pattern matching.
     public static let minPMIDLength = 7
 
+    /// The most columns one table cell may span; a larger `colspan` is not believed.
+    public static let maxTableColumnSpan = 1000
+
+    /// The most empty cells a table's short rows are padded with; past it they stay short.
+    public static let maxTablePaddingCells = 100_000
+
     /// PDF magic bytes ("%PDF").
     public static let pdfMagicBytes: [UInt8] = [0x25, 0x50, 0x44, 0x46]
 

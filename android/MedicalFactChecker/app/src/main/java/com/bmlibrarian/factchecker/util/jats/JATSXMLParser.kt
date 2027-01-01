@@ -348,6 +348,7 @@ class JATSXMLParser(
         if (elementName in TEXT_ACCUMULATING_ELEMENTS) {
             pushTextBuffer()
         }
+        partCellText(elementName)
 
         when (elementName) {
             // Document structure
@@ -393,15 +394,21 @@ class JATSXMLParser(
                     id = parser.getAttributeValue(null, "id") ?: ""
                 }
             }
+            "table" -> {
+                // A table inside a cell is not one of the <table-wrap>'s own,
+                // and its rows join the table around it.
+                val nearest = elementStack.dropLast(1).lastOrNull { it == "table" || it == "table-wrap" }
+                if (nearest == "table-wrap") currentTable?.startPanel()
+            }
             "thead" -> currentTable?.startHeader()
             "tbody" -> currentTable?.startBody()
             "tr" -> currentTable?.startRow()
             "th" -> {
-                val colspan = parser.getAttributeValue(null, "colspan")?.toIntOrNull() ?: 1
+                val colspan = columnSpan(parser.getAttributeValue(null, "colspan"))
                 currentTable?.startCell(isHeader = true, colspan = colspan)
             }
             "td" -> {
-                val colspan = parser.getAttributeValue(null, "colspan")?.toIntOrNull() ?: 1
+                val colspan = columnSpan(parser.getAttributeValue(null, "colspan"))
                 currentTable?.startCell(isHeader = false, colspan = colspan)
             }
             "list" -> {
@@ -434,6 +441,40 @@ class JATSXMLParser(
                 currentXrefType = parser.getAttributeValue(null, "ref-type")
                 currentXrefRid = parser.getAttributeValue(null, "rid")
             }
+            "break" -> {
+                // White space between the words beside it (#855). The buffer
+                // decides at once, a cell when its table ends.
+                if (JATSLineBreaks.isWhiteSpace(currentText)) appendText(" ")
+                currentTable?.breakCellLine()
+            }
+        }
+    }
+
+    /**
+     * Read a cell's `colspan`, which JATS lets a deposit set to any string.
+     *
+     * @param raw The attribute's value, or null where there is none
+     * @return The span, or 1 for a value that is no number or is above
+     *   [Constants.JATS_MAX_COLUMN_SPAN]
+     */
+    private fun columnSpan(raw: String?): Int {
+        if (raw.isNullOrEmpty()) return 1
+        val span = raw.toIntOrNull()
+        if (span != null && span <= Constants.JATS_MAX_COLUMN_SPAN) return span
+        Log.w(TAG, "JATS table cell with an unusable colspan; later cells in its row may stand one column off")
+        return 1
+    }
+
+    /**
+     * Part the open cell's text where a line of its own starts or ends, so
+     * `<p>64 (8.5)</p><p>67 (9.6)</p>` is not read as one number (bmlib#877).
+     *
+     * @param elementName The element now opening or closing
+     */
+    private fun partCellText(elementName: String) {
+        if (elementName in JATSLineBreaks.CELL_LINE_ELEMENTS) {
+            // A word may be broken over two paragraphs; a list's `-` is a bullet.
+            currentTable?.partCellText(if (elementName == "p") JATSLineBreaks.MARK else ' ')
         }
     }
 
@@ -467,6 +508,7 @@ class JATSXMLParser(
         val normalizedText = normalizeWhitespace(elementText)
 
         elementStack.removeLastOrNull()
+        partCellText(elementName)
 
         when (elementName) {
             // Document structure
@@ -1095,67 +1137,43 @@ class JATSXMLParser(
         return html
     }
 
+    /**
+     * A table's markdown as HTML: one `<table>` per panel, each header row in
+     * its `<thead>`.
+     */
     private fun buildHtmlTable(table: JATSTableInfo): String {
-        val tableRows = parseMarkdownTableRows(table.markdownContent)
-        if (tableRows.isEmpty()) {
+        if (table.markdownContent.isEmpty()) {
             return "  <p><em>Table content unavailable</em></p>"
         }
+        return table.markdownContent.split(TableBuilder.PANEL_SEPARATOR)
+            .joinToString("\n", transform = ::buildHtmlPanel)
+    }
 
-        val html = mutableListOf<String>()
-        html.add("  <table>")
-
-        val hasHeader = tableRows.size > 1
-        if (hasHeader) {
-            html.add("    <thead>")
-            html.add("      <tr>")
-            for (cell in tableRows[0]) {
-                html.add("        <th>${escapeHtml(cell)}</th>")
-            }
-            html.add("      </tr>")
-            html.add("    </thead>")
+    private fun buildHtmlPanel(markdown: String): String {
+        // Each line is "| a | b |", and a cell's own pipe is escaped, so " | "
+        // stands only between cells.
+        val rows = markdown.split("\n").map { line ->
+            line.removePrefix("| ").removeSuffix(" |").split(" | ").map { it.replace("\\|", "|") }
         }
+        val separator = rows.indexOfFirst { row -> row.all { it == "---" } }
+        val html = mutableListOf("  <table>")
 
-        val bodyRows = if (hasHeader) tableRows.drop(1) else tableRows
-        if (bodyRows.isNotEmpty()) {
-            html.add("    <tbody>")
-            for (row in bodyRows) {
+        fun addRows(group: String, cell: String, groupRows: List<List<String>>) {
+            if (groupRows.isEmpty()) return
+            html.add("    <$group>")
+            for (row in groupRows) {
                 html.add("      <tr>")
-                for (cell in row) {
-                    html.add("        <td>${escapeHtml(cell)}</td>")
-                }
+                row.mapTo(html) { "        <$cell>${escapeHtml(it)}</$cell>" }
                 html.add("      </tr>")
             }
-            html.add("    </tbody>")
+            html.add("    </$group>")
         }
+        // A table without a header has an empty one in markdown, which needs it.
+        addRows("thead", "th", rows.take(separator).filter { row -> row.any { it.isNotEmpty() } })
+        addRows("tbody", "td", rows.drop(separator + 1))
 
         html.add("  </table>")
         return html.joinToString("\n")
-    }
-
-    private fun parseMarkdownTableRows(markdown: String): List<List<String>> {
-        val rows = mutableListOf<List<String>>()
-
-        for (line in markdown.lines()) {
-            val trimmed = line.trim()
-
-            // Skip empty lines and separator lines
-            if (trimmed.isEmpty()) continue
-            if (trimmed.all { it == '|' || it == '-' || it == ':' || it == ' ' }) continue
-
-            var content = trimmed
-            if (content.startsWith("|")) content = content.drop(1)
-            if (content.endsWith("|")) content = content.dropLast(1)
-
-            val cells = content.split("|").map { part ->
-                part.trim().replace("\\|", "|")
-            }
-
-            if (cells.isNotEmpty()) {
-                rows.add(cells)
-            }
-        }
-
-        return rows
     }
 
     private fun formatReferenceHtml(ref: JATSReferenceInfo): String {
@@ -1400,20 +1418,43 @@ private class TableBuilder {
     var id = ""
     var label = ""
     var caption = ""
-    val headerRows = mutableListOf<List<String>>()
-    val bodyRows = mutableListOf<List<String>>()
+
+    /** The rows of one `<table>`. */
+    private class Panel {
+        var header = mutableListOf<List<String>>()
+        var body = mutableListOf<List<String>>()
+    }
+
+    /**
+     * One panel per `<table>` of the `<table-wrap>` (#856). Tables inside an
+     * `<alternatives>` are all kept: deposits group panels there, not versions.
+     */
+    private val panels = mutableListOf(Panel())
     private var currentRow = mutableListOf<String>()
     private var currentCellText = ""
+
+    /** What parts the open cell's next text from what it holds. */
+    private var cellGap = ""
     private var inHeader = false
     private var inBody = false
     private var inRow = false
     private var inCell = false
-    private var currentRowHasHeaderCells = false
+    private var currentRowIsAllHeaderCells = true
     private var currentColspan = 1
     private var inList = false
     private var listIsOrdered = false
     private var listItemNumber = 0
     private var pendingListItem = false
+
+    companion object {
+        /** Stands between two panels' markdown tables. */
+        const val PANEL_SEPARATOR = "\n\n"
+    }
+
+    /** Open a panel, unless the last one holds no row yet. */
+    fun startPanel() {
+        if (panels.last().header.isNotEmpty() || panels.last().body.isNotEmpty()) panels.add(Panel())
+    }
 
     fun startHeader() {
         inHeader = true
@@ -1436,42 +1477,40 @@ private class TableBuilder {
     fun startRow() {
         inRow = true
         currentRow = mutableListOf()
-        currentRowHasHeaderCells = false
+        currentRowIsAllHeaderCells = true
     }
 
     fun endRow() {
         if (inRow && currentRow.isNotEmpty()) {
-            if (inHeader || (currentRowHasHeaderCells && !inBody && headerRows.isEmpty())) {
-                headerRows.add(currentRow.toList())
+            // Without a <thead>, only a first row made of <th> cells alone is a
+            // header: a lone <th> is a row's label.
+            val panel = panels.last()
+            val isFirst = panel.header.isEmpty() && panel.body.isEmpty()
+            if (inHeader || (currentRowIsAllHeaderCells && !inBody && isFirst)) {
+                panel.header.add(currentRow.toList())
             } else {
-                bodyRows.add(currentRow.toList())
+                panel.body.add(currentRow.toList())
             }
         }
         inRow = false
         currentRow = mutableListOf()
-        currentRowHasHeaderCells = false
+        currentRowIsAllHeaderCells = true
     }
 
     fun startCell(isHeader: Boolean = false, colspan: Int = 1) {
         inCell = true
         currentCellText = ""
+        cellGap = ""
         currentColspan = maxOf(1, colspan)
         inList = false
         listItemNumber = 0
         pendingListItem = false
-        if (isHeader || inHeader) {
-            currentRowHasHeaderCells = true
-        }
+        if (!isHeader) currentRowIsAllHeaderCells = false
     }
 
     fun endCell() {
         if (inCell) {
-            val normalized = currentCellText
-                .split(Regex("\\s+"))
-                .filter { it.isNotEmpty() }
-                .joinToString(" ")
-                .replace("|", "\\|")
-            currentRow.add(normalized)
+            currentRow.add(collapseWhitespace(currentCellText).replace("|", "\\|"))
 
             // Add empty cells for colspan > 1
             repeat(currentColspan - 1) {
@@ -1513,6 +1552,23 @@ private class TableBuilder {
         }
     }
 
+    /**
+     * Part the open cell's next text from what it holds, once; a space wins
+     * over a paragraph's edge.
+     */
+    fun partCellText(gap: Char) {
+        if (inCell && currentCellText.isNotEmpty() && cellGap != " ") cellGap = gap.toString()
+    }
+
+    /** Mark a `<break/>` in the open cell, decided when the table ends. */
+    fun breakCellLine() {
+        if (!inCell || currentCellText.isEmpty() || pendingListItem) return
+        // A paragraph's edge beside a break is one break, not two.
+        if (cellGap == " ") currentCellText += cellGap
+        cellGap = ""
+        currentCellText += JATSLineBreaks.MARK
+    }
+
     fun appendCellText(text: String) {
         if (!inCell) return
 
@@ -1527,6 +1583,10 @@ private class TableBuilder {
             pendingListItem = false
         }
 
+        val isSecondBreak = cellGap == JATSLineBreaks.MARK.toString() &&
+            currentCellText.endsWith(JATSLineBreaks.MARK)
+        if (!isSecondBreak) currentCellText += cellGap
+        cellGap = ""
         currentCellText += normalized
     }
 
@@ -1535,52 +1595,53 @@ private class TableBuilder {
             id = id,
             label = label,
             caption = caption,
-            markdownContent = buildMarkdownTable()
+            markdownContent = buildMarkdown()
         )
     }
 
-    private fun buildMarkdownTable(): String {
-        if (headerRows.isEmpty() && bodyRows.isEmpty()) {
-            return ""
+    private fun buildMarkdown(): String {
+        // Settled here because a break may need a `+` printed in a later row.
+        val cells = panels.flatMap { it.header + it.body }.flatten()
+        if (cells.any { JATSLineBreaks.MARK in it }) {
+            val signed = JATSLineBreaks.signedWords(cells)
+            fun settle(rows: List<List<String>>) = rows.mapTo(mutableListOf()) { row ->
+                row.map { collapseWhitespace(JATSLineBreaks.settle(it, signed)) }
+            }
+            for (panel in panels) {
+                panel.header = settle(panel.header)
+                panel.body = settle(panel.body)
+            }
         }
+        return panels.map(::buildMarkdownTable).filter { it.isNotEmpty() }.joinToString(PANEL_SEPARATOR)
+    }
 
-        val lines = mutableListOf<String>()
+    /** One space for each run of white space, a no-break space (an empty cell's filler) included. */
+    private fun collapseWhitespace(text: String): String =
+        text.split(Regex("[\\s\\p{Z}]+")).filter { it.isNotEmpty() }.joinToString(" ")
+
+    private fun buildMarkdownTable(panel: Panel): String {
+        // The first rows set the width, and a later row widens it as far as its
+        // last cell with text: no text is cut, and the empty cells of a note's
+        // over-declared colspan add no column.
+        val rows = panel.header + panel.body
         val columnCount = maxOf(
-            headerRows.firstOrNull()?.size ?: 0,
-            bodyRows.firstOrNull()?.size ?: 0
+            panel.header.firstOrNull()?.size ?: 0,
+            panel.body.firstOrNull()?.size ?: 0,
+            rows.maxOfOrNull { row -> row.indexOfLast { it.isNotEmpty() } + 1 } ?: 0
         )
         if (columnCount == 0) return ""
 
-        // Add header rows
-        if (headerRows.isNotEmpty()) {
-            for (row in headerRows) {
-                val paddedRow = padRow(row, columnCount)
-                lines.add("| ${paddedRow.joinToString(" | ")} |")
-            }
-            val separator = List(columnCount) { "---" }
-            lines.add("| ${separator.joinToString(" | ")} |")
-        } else {
-            val emptyHeader = List(columnCount) { "" }
-            lines.add("| ${emptyHeader.joinToString(" | ")} |")
-            val separator = List(columnCount) { "---" }
-            lines.add("| ${separator.joinToString(" | ")} |")
+        val missing = rows.sumOf { maxOf(0, columnCount - it.size).toLong() }
+        val isPadded = missing <= Constants.JATS_MAX_PADDING_CELLS
+        fun line(row: List<String>): String {
+            val padding = if (isPadded) List(maxOf(0, columnCount - row.size)) { "" } else emptyList()
+            return "| ${(row.take(columnCount) + padding).joinToString(" | ")} |"
         }
 
-        // Add body rows
-        for (row in bodyRows) {
-            val paddedRow = padRow(row, columnCount)
-            lines.add("| ${paddedRow.joinToString(" | ")} |")
-        }
-
-        return lines.joinToString("\n")
-    }
-
-    private fun padRow(row: List<String>, targetCount: Int): List<String> {
-        return if (row.size >= targetCount) {
-            row.take(targetCount)
-        } else {
-            row + List(targetCount - row.size) { "" }
-        }
+        // Valid markdown needs a header, so a table without one gets an empty one.
+        val header = panel.header.ifEmpty { listOf(List(columnCount) { "" }) }
+        return (header.map(::line) + line(List(columnCount) { "---" }) + panel.body.map(::line))
+            .joinToString("\n")
     }
 }
 
