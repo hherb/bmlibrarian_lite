@@ -2671,21 +2671,14 @@ final class FactCheckWorkflow {
         var conceptClauses: [String] = []
 
         for concept in concepts {
-            var terms: [String] = []
-
-            // Add MeSH terms
-            if let meshTerms = concept["mesh_terms"] as? [String] {
-                for term in meshTerms.prefix(2) {
-                    terms.append("\"\(term)\"[MeSH]")
-                }
-            }
-
-            // Add keywords
-            if let keywords = concept["keywords"] as? [String] {
-                for keyword in keywords.prefix(3) {
-                    terms.append("\(keyword)[tiab]")
-                }
-            }
+            // Read as a SearchConcept, which drops blank terms (#846)
+            let usable = SearchConcept(
+                name: "",
+                meshTerms: concept["mesh_terms"] as? [String] ?? [],
+                keywords: concept["keywords"] as? [String] ?? []
+            )
+            let terms = usable.meshTerms.prefix(2).map { "\"\($0)\"[MeSH]" }
+                + usable.keywords.prefix(3).map { "\($0)[tiab]" }
 
             if !terms.isEmpty {
                 let clause = "(" + terms.joined(separator: " OR ") + ")"

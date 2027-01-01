@@ -449,11 +449,8 @@ public enum ResponseParser {
             let keywords = conceptDict["keywords"] as? [String] ?? []
 
             // Skip empty concepts
-            if meshTerms.isEmpty && keywords.isEmpty {
-                return nil
-            }
-
-            return SearchConcept(name: name, meshTerms: meshTerms, keywords: keywords)
+            let concept = SearchConcept(name: name, meshTerms: meshTerms, keywords: keywords)
+            return concept.isEmpty ? nil : concept
         }
 
         guard !concepts.isEmpty else {

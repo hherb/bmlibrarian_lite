@@ -167,6 +167,7 @@ scoring, citation extraction, and report generation.
 {
   "report": "# Evidence Report\n\nA 2024 randomised trial by Smith et al. ...",
   "search_query": "(metformin) AND (chronic kidney disease OR CKD) AND (mortality)",
+  "search_query_note": null,
   "documents_found": 20,
   "documents_relevant": 8,
   "citations_extracted": 15,
@@ -194,6 +195,12 @@ that was read may still have held nothing quotable: the result gives only the
 total `citations_extracted`, and the citations themselves appear in the
 report, so a `null` error says the source was read, not that it was cited.
 
+`search_query_note` (here and in `search_literature`) is `null` when the
+model's own query was searched. Otherwise it is a sentence saying that the
+model gave no usable query, so keywords from the question were searched
+instead; such a search can miss relevant studies. The report then opens with
+the same sentence.
+
 **Note:** This is a long-running operation (1-5 minutes) because it makes
 multiple LLM calls to score each document and extract citations.
 
@@ -218,6 +225,7 @@ Returns metadata only — no scoring or analysis. Fast (a few seconds).
 ```json
 {
   "search_query": "(metformin) AND (CKD OR chronic kidney disease)",
+  "search_query_note": null,
   "total_results": 20,
   "documents": [
     {
@@ -370,6 +378,7 @@ Common error types:
 |------------|---------|
 | `NetworkError` | PubMed/Europe PMC API unreachable |
 | `LLMError` | LLM provider returned an error |
+| `QueryConversionError` | The request to the model for a search query failed; nothing was searched. `error` names the cause and what to do |
 | `ConfigurationError` | Missing API key or invalid config |
 | `LiteStorageError` | Database issue |
 

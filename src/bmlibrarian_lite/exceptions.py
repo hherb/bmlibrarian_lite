@@ -33,6 +33,7 @@ Exception Hierarchy:
     └── LLMError
         ├── JSONParseError
         ├── APIError
+        ├── QueryConversionError
         └── AnalysisFailedError
 
 Usage:
@@ -391,6 +392,14 @@ class RefusedResponseError(LLMError):
 
     Asked again with the same request, it likely declines again, so it is
     never retried.
+    """
+
+
+class QueryConversionError(LLMError):
+    """The model could not be asked to turn a question into a search query (#850).
+
+    A failed request, not an unusable answer: that is searched as the
+    question's keywords. The message is the reader's, naming the cause.
     """
 
 

@@ -154,6 +154,9 @@ class LiteSearchAgent(LiteBaseAgent):
 
         Returns:
             PubMedQuery object with query string and metadata
+
+        Raises:
+            QueryConversionError: The model could not be asked (#850).
         """
         logger.info(f"Converting question to PubMed query: {question[:100]}...")
 
@@ -238,6 +241,8 @@ class LiteSearchAgent(LiteBaseAgent):
             metadata records what the search is missing, if anything.
 
         Raises:
+            QueryConversionError: The model could not be asked for the
+                question's query; nothing is searched (#850).
             SearchFailedError: If failures left the search with nothing. No
                 session is saved: a failed search is not one that found
                 nothing (#247).

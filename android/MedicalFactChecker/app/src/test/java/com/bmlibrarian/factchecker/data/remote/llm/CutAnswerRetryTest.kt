@@ -702,7 +702,11 @@ class CutAnswerRetryTest {
         assertTrue("got $unreadable", unreadable.exceptionOrNull() is LLMError.ParseError)
 
         // No concept, or none with a term: built, it would be the filters alone
-        for (empty in listOf("{\"concepts\": []}", "{\"concepts\": [{\"name\": \"aspirin\"}]}")) {
+        // (blank terms are none, #846)
+        for (empty in listOf(
+            "{\"concepts\": []}", "{\"concepts\": [{\"name\": \"aspirin\"}]}",
+            "{\"concepts\": [{\"name\": \"x\", \"mesh_terms\": [\"\"], \"keywords\": [\" \"]}]}"
+        )) {
             openAIReplies(answer(empty, "stop", 10))
             val termless = service.convertToStructuredQuery(LLMProvider.OPENAI, "k", "m", "claim")
             assertTrue("$empty got $termless", termless.exceptionOrNull() is LLMError.ParseError)

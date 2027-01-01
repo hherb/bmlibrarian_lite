@@ -538,6 +538,16 @@ def classify_llm_exception(exc: BaseException) -> "EvaluationErrorCode":
     if isinstance(exc, (ConnectionError, OSError)):
         return EvaluationErrorCode.API_CONNECTION_ERROR
 
+    # The SDKs' own status errors (anthropic, ollama) are not APIError
+    status = getattr(exc, "status_code", None)
+    if isinstance(status, int):
+        if status in (HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN):
+            return EvaluationErrorCode.API_AUTH_ERROR
+        if status == HTTPStatus.TOO_MANY_REQUESTS:
+            return EvaluationErrorCode.API_RATE_LIMIT
+        if status >= HTTPStatus.INTERNAL_SERVER_ERROR:
+            return EvaluationErrorCode.API_SERVER_ERROR
+
     # Check error message patterns
     error_msg = str(exc).lower()
 
@@ -610,6 +620,9 @@ def classify_analysis_exception(exc: BaseException) -> "EvaluationErrorCode":
         return classify_exhausted_retries(exc)
     if isinstance(exc, requests.RequestException):
         return classify_request_exception(exc)
+    if isinstance(exc, TypeError) and "resolve authentication method" in str(exc):
+        # The anthropic SDK's answer to no key at all: not our type error
+        return EvaluationErrorCode.API_AUTH_ERROR
     if isinstance(exc, _SHAPE_ERRORS):
         # Enumerated before the message heuristics below can reach them.
         # A ``KeyError`` from our own parser fell through to "json" in

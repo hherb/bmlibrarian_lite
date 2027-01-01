@@ -39,6 +39,7 @@ from bmlibrarian_lite.exceptions import (
 )
 from bmlibrarian_lite.llm import LLMResponse
 from bmlibrarian_lite.llm.data_types import STOP_REASON_MAX_TOKENS
+from bmlibrarian_lite.query_converter import KEYWORD_SEARCH_TEXT, keyword_query
 from bmlibrarian_lite.retraction_screen import (
     RetractionSnapshot,
     merged_screen,
@@ -514,6 +515,26 @@ class TestARound:
             delete(checkpoint.id)
             assert storage.get_smart_search_queries(checkpoint.id) == []
 
+    def test_a_questions_query_is_its_latest_runs_own(self, storage: LiteStorage) -> None:
+        """What Re-run searches: neither an older keyword query nor an alternative.
+
+        The keyword query sorts after every query of the model's, so it must
+        not be picked by its text (#850).
+        """
+        own, alternative = query_of(*A), query_of(*B)
+        storage.create_search_session(keyword_query(QUESTION), QUESTION)
+        storage.create_search_session(own, f" {QUESTION.upper()} ")
+        checkpoint = storage.create_checkpoint(research_question=QUESTION)
+        storage.create_search_session(alternative, QUESTION)
+        storage.record_smart_search_query(checkpoint.id, RunQuery("b", alternative))
+        storage.create_search_session("zinc[tiab]", "Another question?")
+
+        summaries = {s.question: s for s in storage.get_unique_research_questions()}
+
+        assert len(summaries) == 2
+        assert summaries[QUESTION].pubmed_query == own
+        assert summaries[QUESTION].run_count == 3
+
 
 class TestAnAlternativeSearchsLoss:
     """Never read as the source never having been searched (the contract's clauses)."""
@@ -603,6 +624,18 @@ class TestTheReportSaysWhichQueriesRan:
 
         assert f"- **Alternative Queries (smart search):** {notice}\n  - `(a[tiab])`" in section
         assert section.count("Alternative Queries (smart search)") == 1
+
+    def test_a_keyword_search_is_said_beside_its_query(self) -> None:
+        """#850: read from the question and query, so a report written again says it too."""
+        agent = LiteReportingAgent.__new__(LiteReportingAgent)
+        question = "Does aspirin prevent stroke?"
+        said = agent.format_methodology_section(
+            ReportMetadata(research_question=question, pubmed_query=keyword_query(question)))
+        unsaid = agent.format_methodology_section(
+            ReportMetadata(research_question=question, pubmed_query="((aspirin[tiab]))"))
+
+        assert f"- **Query Conversion:** {KEYWORD_SEARCH_TEXT}" in said
+        assert "Query Conversion" not in unsaid
 
 
 class TestTwoBatchesOneScreen:

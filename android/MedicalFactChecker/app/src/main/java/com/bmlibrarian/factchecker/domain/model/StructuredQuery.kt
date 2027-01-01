@@ -204,12 +204,16 @@ private data class LLMQueryResponse(
         val searchConcepts = concepts.map { concept ->
             SearchConcept(
                 name = concept.name,
-                meshTerms = concept.meshTerms ?: emptyList(),
-                keywords = concept.keywords ?: emptyList()
+                meshTerms = nonBlank(concept.meshTerms),
+                keywords = nonBlank(concept.keywords)
             )
         }
         return StructuredQuery(concepts = searchConcepts)
     }
+
+    /** The terms, trimmed, without blank ones: searched, those would be no search at all (#846). */
+    private fun nonBlank(terms: List<String>?): List<String> =
+        terms.orEmpty().map { it.trim() }.filter { it.isNotEmpty() }
 }
 
 /**

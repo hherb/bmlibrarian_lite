@@ -32,11 +32,12 @@ from bmlibrarian_lite.data_models import (  # noqa: E402
     SearchProvider,
     SearchSession,
 )
-from bmlibrarian_lite.exceptions import SearchFailedError  # noqa: E402
+from bmlibrarian_lite.exceptions import QueryConversionError, SearchFailedError  # noqa: E402
 from bmlibrarian_lite.gui import systematic_review_tab  # noqa: E402
 from bmlibrarian_lite.gui.systematic_review_tab import WorkflowWorker  # noqa: E402
 from bmlibrarian_lite.gui.workers import IncrementalSearchWorker  # noqa: E402
 from bmlibrarian_lite.pubmed import search_client  # noqa: E402
+from bmlibrarian_lite.query_converter import KEYWORD_SEARCH_TEXT, keyword_query  # noqa: E402
 from bmlibrarian_lite.search_failures import retrieval_shortfalls_to_metadata  # noqa: E402
 from tests.eutils_answers import (  # noqa: E402
     EFETCH_PATH,
@@ -114,6 +115,7 @@ def workflow_worker(
     worker.error.connect(recorder.slot("error"))
     worker.finished.connect(recorder.slot("finished"))
     worker.search_incomplete.connect(recorder.slot("search_incomplete"))
+    worker.query_generated.connect(recorder.slot("query_generated"))
     return worker, recorder
 
 
@@ -145,6 +147,50 @@ class TestTheSystematicReviewWorker:
         assert step == "search"
         assert "PubMed could not be searched (HTTP 429 Too Many Requests)" in message
         assert "wait a minute and try again" in message
+
+    def test_a_failed_query_conversion_is_an_error_in_the_search_step(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """#850: no keyword search stands in for a model that was never reached."""
+        worker, recorder = workflow_worker(monkeypatch, QueryConversionError("The model was not reached."))
+
+        worker.run()
+
+        assert "finished" not in recorder.calls
+        assert recorder.calls["error"] == [("search", "The model was not reached.")]
+
+    def test_a_keyword_search_that_found_nothing_says_so(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        """The message still opens as one: the report tab saves none that does."""
+        session = session_with({"provider": "pubmed"})
+        session.query = keyword_query(QUESTION)
+        worker, recorder = workflow_worker(monkeypatch, (session, []))
+
+        worker.run()
+
+        [(message, _metadata)] = recorder.calls["finished"]
+        assert message == f"No documents found for this query. {KEYWORD_SEARCH_TEXT}"
+
+    @pytest.mark.parametrize("preloaded", [False, True], ids=["a fresh search", "a re-run's documents"])
+    def test_the_tab_is_handed_the_query_and_its_question(
+        self, monkeypatch: pytest.MonkeyPatch, preloaded: bool
+    ) -> None:
+        """#850: the tab decides from both, in this order, whether keywords were searched."""
+        query = keyword_query(QUESTION)
+        session = session_with({"provider": "pubmed"})
+        session.query = query
+        worker, recorder = workflow_worker(monkeypatch, (session, [make_document("1")]))
+        if preloaded:
+            worker.preloaded_documents = [make_document("1")]
+            worker.pubmed_query = query
+
+        worker.run()
+
+        assert recorder.calls["query_generated"] == [(query, QUESTION)]
+        [(message, metadata)] = recorder.calls["finished"]
+        assert metadata.pubmed_query == query
+        assert KEYWORD_SEARCH_TEXT in message
 
     def test_an_incomplete_search_is_signalled_and_qualifies_the_outcome(
         self, monkeypatch: pytest.MonkeyPatch
@@ -694,6 +740,27 @@ class TestTheSystematicReviewTab:
         tab._run_workflow()
         assert tab.search_notice_label.isHidden()
 
+    def test_the_keyword_search_warning_outlasts_the_others_and_is_cleared(
+        self, qapp: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Any
+    ) -> None:
+        """#850: not for the model's own query, kept beside a later loss, gone at the next run."""
+        tab, _ = review_tab(monkeypatch, tmp_path)
+
+        tab._on_query_generated("((aspirin[tiab]))", QUESTION)
+        assert tab.query_notice_label.isHidden()
+
+        tab._on_query_generated(keyword_query(QUESTION), QUESTION)
+        tab._on_search_incomplete("PubMed could not be searched")
+        assert not tab.query_notice_label.isHidden()
+        assert tab.query_notice_label.text() == KEYWORD_SEARCH_TEXT
+
+        tab._run_workflow()
+        assert tab.query_notice_label.isHidden()
+
+        tab._on_query_generated(keyword_query(QUESTION), QUESTION)
+        tab.set_preloaded_documents([make_document("1")], "aspirin", [])
+        assert tab.query_notice_label.isHidden()
+
     def test_the_worker_signal_reaches_the_warning(
         self, qapp: Any, monkeypatch: pytest.MonkeyPatch, tmp_path: Any
     ) -> None:
@@ -703,6 +770,7 @@ class TestTheSystematicReviewTab:
         tab._run_workflow()
 
         tab._worker.search_incomplete.connect.assert_called_once_with(tab._on_search_incomplete)
+        tab._worker.query_generated.connect.assert_any_call(tab._on_query_generated)
 
 
 class TestTheReportTab:

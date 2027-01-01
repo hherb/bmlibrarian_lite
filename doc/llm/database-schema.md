@@ -165,7 +165,8 @@ Index: `idx_chunks_source_id (source_id)`.
 ### `search_sessions`
 
 One row per search. Written by `create_search_session` (`agents/search_agent.py`).
-Read by `get_unique_research_questions` (Research Questions tab) and `get_statistics`.
+Read by `get_unique_research_questions` (Research Questions tab; a question's query is its
+newest that smart search did not run as an alternative) and `get_statistics`.
 
 | Column | Type | Description |
 |--------|------|-------------|

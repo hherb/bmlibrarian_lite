@@ -144,67 +144,46 @@ have landed):
   background (`manta_judgements`, `Document.manta*`). **Benchmark** (PRs #812,
   #814; `doc/developer/manta_benchmark/README.md`). Design: MANTA-4B 89 %, the
   Haiku 5.5 classifier 84 %, bmlib's rules 39 % (MANTA calibrated, Haiku
-  overconfident). Relevance: MANTA-4B ranks as well as the Sonnet 5.5 scorer
-  (ρ 0.617 / 0.619). Adopting MANTA is the maintainer's call. **Thinking
-  counts against `max_tokens`**. **Limits, measured on the apps (#813) and the
-  desktop (#821):** 2048 a score/query/classification, 4096 alternative
-  queries (outgrew 1024 even without thinking), HyDE, citations, quality
-  assessment, brief summary, 8192 a report; desktop
+  overconfident). Relevance: MANTA-4B ranks as well as the Sonnet 5.5 scorer (ρ
+  0.617 / 0.619). Adopting MANTA is the maintainer's call. **Thinking counts
+  against `max_tokens`**. **Limits, measured on the apps (#813) and the desktop
+  (#821):** 2048 a score/query/classification, 4096 alternative queries
+  (outgrew 1024 even without thinking), HyDE, citations, quality assessment,
+  brief summary, 8192 a report; desktop
   `SHORT_ANSWER_`/`GENERATION_`/`REPORT_MAX_TOKENS`, measured maxima in
-  `tests/test_token_limits.py`. **Android records the replies' own
-  token counts** (#818): every `LLMService` call takes an `onUsage` sink
+  `tests/test_token_limits.py`. **Android records the replies' own token
+  counts** (#818): every `LLMService` call takes an `onUsage` sink
   (`TokenTally::add`), told each paid request's tokens: an unparsed reply, a
   cut answer's retry and an empty or refused reply (`LLMResult.holdsAnswer`
   false) included; a request stating none records no row.
-- **A cut answer is asked again with larger limits** (#825/#831 desktop PR
-  #838; apps #822, #831 PR #841): only one that generated its whole limit; up
-  to three retries (2×, 4×, 8×), each one request, never backed off; usage is
-  every request's. Capped only by the model: a 400 stating the maximum (the
-  wordings read are in `doc/developer/guide.md`; probed 2026-11-26,
-  Mistral/Groq not) asks the same attempt again within M. Ollama: desktop only
-  within a configured `context_window`; apps `ollamaMaxNumCtx` less the prompt.
-  **Still cut, or a retry failed, every caller fails** with the cut error
-  quoting the text (desktop `TruncatedResponseError`; iOS `LLMError.cut`;
-  Android `LLMError.TruncatedResponseError`); the apps name a failed retry by
-  status or type only, never the provider's text, the desktop quotes it
-  redacted. Each cut is logged with its text; the desktop also writes a
-  `cut_answers` row per try. Desktop: past 8192 Anthropic streams; never
-  through `_chat_response` (benchmarks keep fixed limits). Apps: timeouts ×
-  ⌈limit/8192⌉ (iOS a session per timeout, Android an OkHttp interceptor
-  reading a Retrofit `@Tag`); the connection test passes `retryingCut: false`
-  (its text is returned, a textless cut fails). Android's scorer must never
-  read a cut error as unreadable or transient (its checks match messages, and
-  the quote can say "json"). Query conversion: an unreadable or cut answer
-  takes the fallback (desktop #827; the apps search the claim itself, Android's
-  `ResponseParser.claimQuery` since #840, in each provider's syntax: Android
-  builds Europe PMC's itself, iOS quotes
+- **A cut answer is asked again with larger limits** (#825, #831, #842, #849;
+  mechanics in `doc/developer/guide.md`, the reader's side in
+  `doc/cross_platform/analysis_failure_reporting.md`): up to three retries (2×,
+  4×, 8×), each one request, never backed off, capped only by the model's
+  stated maximum. **Still cut, or a retry failed, every caller fails** with the
+  cut error quoting the text (desktop `TruncatedResponseError`; iOS
+  `LLMError.cut`; Android `LLMError.TruncatedResponseError`). **A failed retry
+  is that failure, never a final cut**: `retry_failure` / `retryFailure` holds
+  it and the message leads with it. The apps name it by status or type only,
+  the desktop quotes it redacted. Desktop agents never call `_chat_response`,
+  which asks no cut answer again; the benchmarks call the client directly, with
+  fixed limits. Android's scorer must never read a cut error as unreadable or
+  transient (its checks match messages, and the quote can say "json"). **OpenAI
+  is sent `max_completion_tokens`** on both apps. **A refusal** fails as
+  `LLMError.refused`/`RefusedError`, never retried (#819). Deferred: #834.
+- **Query conversion says what it searched** (#843 apps, #850 desktop). An
+  unusable answer (unreadable, cut, too long on the desktop, or with no search
+  term, a blank one being none: #846, all three) searches the claim itself on
+  the apps (`ResponseParser.claimQuery`, in each provider's syntax; iOS quotes
   `PubMedFilters.clinicalPublicationFilter`'s types so `QueryTranslator` maps
-  them); a failed request or a refusal fails the run on the apps. **The reader
-  is told the claim was searched** (#843): the initial query's record carries
-  `claimSearched` (the session's JSON log, no migration; in memory until the
-  search records it) and the notice is read from that log
-  (`SearchQueryLog.claimSearchedNotice`), so history and the iOS PDF show it;
-  Android lists queries on the fact-check screen only. **An answer with no
-  search term is unusable too**, as on the desktop: built, it was the abstract
-  filter alone. A cut answer whose retry failed fails the conversion instead
-  (`retryFailed` on both apps' cut error), so an outage is not told as a
-  missing query. **A failed retry is that failure, never a final cut** (#842,
-  all three): the desktop's `retry_failure`, Android's `retryFailure` and iOS's
-  `LLMError.retryFailure` hold the failure, and the cut error's message leads
-  with it (*Asking m again with N tokens failed (…) after its answer reached
-  its token limit …*, #849, all three); the desktop classifies by it (retryable
-  outage, outage advice), Android's `isRetryableError` judges by it (and now by
-  an `LLMError`'s type before its message), smart search reports a failed
-  request and stays untried, the desktop's query expansion raises. Smart search
-  runs none of a cut answer's queries and marks itself tried (iOS
-  `SmartSearchError.cutOff`, Android `SmartSearchOutcome.CutOff`). **OpenAI is
-  sent `max_completion_tokens`** on both apps: gpt-5.x answers 400 to
-  `max_tokens`. **A refusal** (`refusal`/`content_filter`) fails as
-  `LLMError.refused`/`RefusedError`, never retried, a retry's too (#819); the
-  HyDE prompts ask for no invented numbers. iOS does not record a cut or
-  refused reply's tokens in the budget (deferred: #834).
-- **Every search query a fact check ran** (apps, PR #810): `SearchQueryLog`,
-  Android Room 11 → 12; not yet seen on a device or simulator.
+  them) and the question's keywords on the desktop, **and the reader is told**:
+  the apps by `claimSearched` in the session's query log (in memory until the
+  search records it, #847), the desktop by `keyword_search_notice`, decided
+  from the question and query, nothing stored (so **changing `keyword_query`
+  drops it from stored runs**). **A failed request, a cut answer's retry
+  included, fails the step** (desktop `QueryConversionError`). A declined
+  answer falls back on the desktop and fails on the apps.
+- **Every search query a fact check ran** (apps, PR #810): not yet seen on a device.
 - **Strict service JSON** (#781, #784): every service's JSON but esearch is
   read strictly (desktop `search_failures.strict_response_json`, **a test
   double scripts `.content`, never `.json()`**; Android `strictJsonElement`).
@@ -216,7 +195,11 @@ have landed):
   the CloudKit schema deployed to Production (`RetractionCheckRecord`, new
   `Document` fields), App Privacy answers per `PRIVACY.md`. **Never pass an
   `@Observable` property `inout`** (#697; pass a `ReferenceWritableKeyPath`).
-- **Cut-off, refused, unknown-stop answers** (#629, #631, #637; PRs #630, #632, #636, #638): `TruncatedResponseError` (`.content` kept, never read as the answer since #831), `RefusedResponseError` (never retried); an unknown stop reason is read as finished unless the whole token limit was generated. **A test stubbing the reporting or interrogation answer patches `_chat_prose`.**
+- **Cut-off, refused, unknown-stop answers** (#629, #631, #637; PRs #630, #632,
+  #636, #638): `TruncatedResponseError` (`.content` kept, never read as the
+  answer since #831), `RefusedResponseError` (never retried); an unknown stop
+  reason is read as finished unless the whole token limit was generated. **A
+  test stubbing the reporting or interrogation answer patches `_chat_prose`.**
 - **Desktop: Find More Evidence** (PR #628) scores **into the reviewed run's
   checkpoint**; **Retry Full Text** (PR #622) replaces citations only when the
   text yields passages (`citation_reads`). **Every LLM text path map-reduces
@@ -241,16 +224,16 @@ have landed):
   `findtext` a mixed-content element. Funders: `sponsor_patterns.json` (schema
   4) is the contract, never `INDUSTRY_KEYWORDS`; `NONPROFIT` = not recognised.
 - **Older rounds: the rules that still bind** (detail: git, `doc/cross_platform/`):
-  - **A source we could not reach is not a finding** (#346, #347, #344,
-    PR #349). A typed fetch carries the answer *or* a `RequestFailure`
-    (`served()` / `absent()` / `unreachable()`: `RecordFetch`,
-    `ArticleInfoFetch`, `FullTextXmlFetch` (#429; the apps' port #434); no field defaults, so
-    `absent()` is never a slip); **404 is the one status about the
-    article** -- except where the caller knows better (`fullTextXML` 404s
-    for non-OA articles the search holds, #432); a preprint is fetched by its
-    `PPR` ID; unreadable is not absent either; caveats carry no
-    provider text (`RequestFailure.describe()` only). **Always keep a
-    control test** — mutating the fetch to `absent()` once passed the suite.
+  - **A source we could not reach is not a finding** (#346, #347, #344, PR
+    #349). A typed fetch carries the answer *or* a `RequestFailure` (`served()`
+    / `absent()` / `unreachable()`: `RecordFetch`, `ArticleInfoFetch`,
+    `FullTextXmlFetch` (#429; the apps' port #434); no field defaults, so
+    `absent()` is never a slip); **404 is the one status about the article** --
+    except where the caller knows better (`fullTextXML` 404s for non-OA
+    articles the search holds, #432); a preprint is fetched by its `PPR` ID;
+    unreadable is not absent either; caveats carry no provider text
+    (`RequestFailure.describe()` only). **Always keep a control test** —
+    mutating the fetch to `absent()` once passed the suite.
   - **Every outbound request is paced, per host** (#341, PR #345) —
     contract `doc/cross_platform/polite_request_pacing.md`. One limiter per
     host, process-wide, mounted by `mount_politely`; a `Retry-After` is a
@@ -265,20 +248,19 @@ have landed):
     persisted tagged union needs named keys and a `schemaVersion` (#163).
     **Measure JATS prevalence from the XML, never through the parser** (#164);
     **bmlib is ahead of Swift — port from it** (#165).
-  - **CI on all three platforms** (#129). **Two scheduled jobs on master
-    were red at 2026-12-02, neither from a merge**: `bmlib drift` (weekly,
-    until the next sync triages the ledger) and the nightly live PMC Swift
-    suite, 10 nights of 12 (8 on 30 s timeouts, 2 on HTTP 500s); it now downloads each article
-    once, with retries (watch the next nights). **No job may gain a `paths:`
-    filter.** **The Qt preflight (`.github/scripts/qt_preflight.py`, QtWebEngine
-    included) runs before pytest.** No test starts a settings-dialog thread.
-    **`lint_delta.py`** diffs against the merge base; ruff config stays in
-    `[tool.ruff.lint]`.
+  - **CI on all three platforms** (#129). **Two scheduled jobs on master,
+    neither red from a merge** (2027-01-01): `bmlib drift` (weekly, red until
+    the next sync triages the ledger) and the nightly live PMC Swift suite, red
+    8 nights of the last 30 (10 of 12 before it retried). **No job may gain a
+    `paths:` filter.** **The Qt preflight (`.github/scripts/qt_preflight.py`,
+    QtWebEngine included) runs before pytest.** No test starts a
+    settings-dialog thread. **`lint_delta.py`** diffs against the merge base;
+    ruff config stays in `[tool.ruff.lint]`.
   - **Cross-platform parity drift guard** (#105). Python is canonical; read
     `doc/cross_platform/transparency_parity/README.md` before touching a
     pattern; keep `inputs.dir` in `app/build.gradle.kts`; don't reword the
-    pattern fixtures; Kotlin's `negatedOpennessPatterns` stays declared
-    before `restrictedPatterns`.
+    pattern fixtures; Kotlin's `negatedOpennessPatterns` stays declared before
+    `restrictedPatterns`.
 
 ## Potential follow-ups
 
@@ -294,12 +276,17 @@ Open issues by family; each issue carries the detail. None blocks another.
 - **#823** a refused desktop quality assessment reads as unclassified
   (maintainer's call). **#834** the apps' unrecorded paid requests. **#835** a
   flaky Android wall-clock test.
-- **From the cut-answer reviews (PRs #841, #845, #848):** **#850** the
-  desktop's query conversion falls back silently on any failure, **#846**
-  blank query terms count as a query (all three), **#847** the apps lose the
-  claim-searched mark on a restart or an unreadable log, **#851** the apps'
-  error queues label by words in the quoted text, **#844** test gaps, **#839**
-  an over-maximum first request is UNKNOWN_ERROR.
+- **From the cut-answer reviews (PRs #841, #845, #848):** **#847** the apps
+  lose the claim-searched mark on a restart or an unreadable log (decide it
+  from claim and query, as the desktop now does), **#851** the apps' error
+  queues label by words in the quoted text, **#844** test gaps, **#839** an
+  over-maximum first request is UNKNOWN_ERROR, **#635** item 2 (a cut-off flag
+  in the MCP payloads), **#860** the desktop conversion's (its one request is not
+  retried: the maintainer's call).
+- **From bmlib's JATS work (Swift, Android unread):** **#855** a `<break/>`
+  joins the words around it, **#856** several `<table>`s in one wrap are
+  pooled and wider rows cut. **#854** share the Retraction Watch copy through
+  the paper library.
 - **From the bmlib syncs.** PR #757's issues are fixed and unreleased (a
   0.6.1 is the maintainer's call; PRs #765–#767, #771, #774, #775). Still
   deferred: #768, #769 (apps' Ollama), #770 (prompts ask for null), #773
@@ -325,10 +312,18 @@ Open issues by family; each issue carries the detail. None blocks another.
   the Rust parser). bmlib audit leftovers: **#571**, **#573**–**#581**,
   **#585**.
 - **#545** sweep the PDF library for other articles' PDFs (CLI, maintainer's
-  call); **#547** keep a set-aside PDF from the GUI; **#563** (PR #562's, checked downloads); **#543**, **#556**–**#558** (#546's).
+  call); **#547** keep a set-aside PDF from the GUI; **#563** (PR #562's,
+  checked downloads); **#543**, **#556**–**#558** (#546's).
 - **C2's probe and acceptance, and C1's replay** (maintainer); the **embedded
-  browser rescue's follow-ups**: **#524**, **#525**, **#527**, **#528**, **#530**, **#531**, **#533** (stage 2 follow-ups), **#534**, **#535**, **#537**–**#540**, **#544** (stage 3); **#481** follows it; **#485**, **#488**, **#489**, **#490** (stage A follow-ups);
-  **#492**, **#493** (stage B follow-ups); **#500**, **#502**–**#505** (C1 follow-ups); **#506**, **#508**–**#513** (C2); **#516** (PySide6 cap, leaked widgets), **#517** (GC on worker threads); **#467**, **#468** / **#470**, **#476**; **#744** (redaction: its tests landed; left are two decisions, keep a URL's non-credential query parameters, and `api_key=None` reading as a hidden key).
+  browser rescue's follow-ups**: **#524**, **#525**, **#527**, **#528**,
+  **#530**, **#531**, **#533** (stage 2 follow-ups), **#534**, **#535**,
+  **#537**–**#540**, **#544** (stage 3); **#481** follows it; **#485**,
+  **#488**, **#489**, **#490** (stage A follow-ups); **#492**, **#493** (stage
+  B follow-ups); **#500**, **#502**–**#505** (C1 follow-ups); **#506**,
+  **#508**–**#513** (C2); **#516** (PySide6 cap, leaked widgets), **#517** (GC
+  on worker threads); **#467**, **#468** / **#470**, **#476**; **#744**
+  (redaction: its tests landed; left are two decisions, keep a URL's
+  non-credential query parameters, and `api_key=None` reading as a hidden key).
 
 ### Left by the #420 and #428 rounds (PRs #426, #431), Python unless noted
 
@@ -456,7 +451,6 @@ page. Also **#244** (`bmll -v`), **#245** (`--api-key` only).
 - **PubMed parsers (Swift + Android)**: **#402** the year comes from
   `DateCompleted`, not `PubDate`; **#403** Swift appends a translated
   `<OtherAbstract>`; **#190** CI never builds the iOS app target.
-
 - **Transparency parity and pricing**: #148, #159, #160, #150, #145; Android
   #116, #109; pricing #136/#137, #138, #139; small #140, #126, #111, #225.
 
@@ -486,12 +480,11 @@ page. Also **#244** (`bmll -v`), **#245** (`--api-key` only).
   *matches* a listed version proves nothing (two such probes passed a crashing
   change): write it in an **earlier build's** shape first (`StoreMigrationTests`,
   a snapshot `@Model`), the only path to the duplicate-checksum exception.
-- **`swift test` compiles neither app target's platform-guarded sources.** On a
-  macOS host every `#if os(iOS)` file becomes nothing, and the SPM target excludes
-  `Sources/macOS` — so a break behind either guard is invisible to it *and* to
-  the other platform's `xcodebuild`. Touching iOS-only view code means
-  `xcodebuild -scheme MedicalFactChecker -destination 'platform=iOS
-  Simulator,name=<device>' build`; CI runs neither (**#190**).
+- **`swift test` compiles neither app target's platform-guarded sources**
+  (`#if os(iOS)` files, `Sources/macOS`), and each platform's `xcodebuild`
+  misses the other's. Touching iOS-only view code means
+  `xcodebuild -scheme MedicalFactChecker -destination 'platform=iOS Simulator,name=<device>' build`;
+  CI runs neither (**#190**).
 - Adding a Swift file either app needs? It must be in `project.pbxproj`, and
   a **duplicate pbxproj UUID silently drops it** ("cannot find X in scope"
   elsewhere); `xcode_project_guards.py` does not check absent files.
@@ -499,8 +492,6 @@ page. Also **#244** (`bmll -v`), **#245** (`--api-key` only).
 - `ruff check .` / `mypy src/` carry pre-existing debt, so the gate is **no new
   findings vs. the merge base**, enforced in CI and reproduced locally with
   `python .github/scripts/lint_delta.py --base-ref origin/master`. **Never record
-  an absolute baseline count**: the mypy total differs between macOS and the
-  Linux runner and drifts with every commit.
-
+  an absolute baseline count**: it differs by platform and drifts.
 - **Xcode Cloud contract:** macOS archives from a **fresh clone** (`xcode-project-guards.yml` keeps package
   references in-repo, the scheme shared): `xcodebuild … 'platform=macOS' CODE_SIGNING_ALLOWED=NO archive`.

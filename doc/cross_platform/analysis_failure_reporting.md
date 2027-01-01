@@ -854,44 +854,51 @@ once, in this order:
 | `MODEL_REFUSED` | Another model may answer what this one declined. |
 | anything else | Try again later. |
 
-**A cut-off answer is its own cause** (#631). When the model stops at its
-token limit (Anthropic's `max_tokens` or `model_context_window_exceeded`,
-Ollama's `done_reason` `length`, or an answer of the whole `num_predict` from
-a server that sends no `done_reason`), the
-answer is incomplete. One that generated its whole limit is asked again, up
-to three times, each with twice the last limit, never past the model's own
-maximum (#825, #831; the developer guide has the mechanics). Asked again with
-the *same* limit it is likely cut off again, so an analysis stage's answer
-still cut (scoring, citation extraction) is recorded as `RESPONSE_TOO_LARGE`
-and **never retried** as unreadable; the model benchmarks, which ask once,
-record it the same way. The advice names the model, not a token setting: no
-setting yet reaches the limit these stages use (#633). **No part of an answer
-still cut is used** (#831), prose included: the report, a summary or a
-document answer fails with an error that names the limit and quotes the cut
+**A cut-off answer is its own cause** (#631). When the model stops at its token
+limit (Anthropic's `max_tokens` or `model_context_window_exceeded`, Ollama's
+`done_reason` `length`, or an answer of the whole `num_predict` from a server
+that sends no `done_reason`), the answer is incomplete. One that generated its
+whole limit is asked again, up to three times, each with twice the last limit,
+never past the model's own maximum (#825, #831; the developer guide has the
+mechanics). Asked again with the *same* limit it is likely cut off again, so an
+analysis stage's answer still cut (scoring, citation extraction) is recorded as
+`RESPONSE_TOO_LARGE` and **never retried** as unreadable; the model benchmarks,
+which ask once, record it the same way. The advice names the model, not a token
+setting: no setting yet reaches the limit these stages use (#633). **No part of
+an answer still cut is used** (#831), prose included: the report, a summary or
+a document answer fails with an error that names the limit and quotes the cut
 answer, and query expansion adds no query. A retry that fails (an outage, a
 timeout) fails as the cut answer before it, its message leading with that
 failure (*Asking m again with 4096 tokens failed (HTTP 503) after its answer
-reached its token limit …*, #849; the desktop names the failure by its type
-and redacted text, *(ConnectionError: down)*): a retry is one request, never
-re-sent as transient. **Callers read it as that failure, never as a final
-cut** (#842). All three carry the failure itself (desktop `retry_failure`,
-Android `retryFailure`, iOS `LLMError.retryFailure`). The desktop classifies
-by it, so a document's outage stays retryable with the outage's advice, and
-its query expansion raises it; Android's `isRetryableError` judges by it. On
-all three, smart search says the model could not be asked and is not marked as
-tried. Every cut answer is logged with its text. The apps share the retries,
+reached its token limit …*, #849; the desktop names the failure by its type and
+redacted text, *(ConnectionError: down)*): a retry is one request, never
+re-sent as transient. **Callers read it as that failure, never as a final cut**
+(#842). All three carry the failure itself (desktop `retry_failure`, Android
+`retryFailure`, iOS `LLMError.retryFailure`). The desktop classifies by it, so
+a document's outage stays retryable with the outage's advice, and its query
+expansion raises it; Android's `isRetryableError` judges by it. On all three,
+smart search says the model could not be asked and is not marked as tried; on
+the apps, an answer still cut does mark it, so they do not pay for it again
+unasked. Every cut answer is logged with its text. The apps share the retries,
 the failure quoting the cut answer and the failed retry (#831, #829), not the
 cause codes, and read a cut only from `length` and `max_tokens`; their query
 conversion searches the claim itself, as it does for an unreadable answer and
 for one that holds no search term, and the reader is told so: the query's
-record carries `claimSearched` (`claim_searched` on Android), and the notice
-is read from the session's query log (#843). A cut query answer whose retry
-failed is no such answer: it fails the step, as the same failure on the first
-request does (#843). A limit a provider refuses is read from Anthropic's,
-OpenAI's and DeepSeek's wording (the developer guide lists it). **A declined
-answer** (Anthropic's `refusal`) is `MODEL_REFUSED` (−15), never retried, and
-never kept as prose: what a model wrote before declining is not its answer.
-The cause code is Python only so far; the apps fail a refusal too (#819).
+record carries `claimSearched` (`claim_searched` on Android), and the notice is
+read from the session's query log (#843). The desktop searches the question's
+keywords instead, for a declined answer too, and says so beside the run, in the
+report's methodology, in both MCP tools' `search_query_note` and at the top of
+`fact_check_claim`'s report (#850); a query too long to search is no usable one
+there either. A blank term is no search term, on all three: terms are trimmed
+and blank ones dropped where the answer is read (#846). A cut query answer
+whose retry failed is no such answer: it fails the step, as the same failure on
+the first request does (#843; the desktop's `QueryConversionError`, #850, which
+quotes the redacted error when its cause has no code). A limit a provider
+refuses is read from Anthropic's, OpenAI's and DeepSeek's wording (the
+developer guide lists it). **A declined answer** (Anthropic's `refusal`) is
+`MODEL_REFUSED` (−15), never retried, and never kept as prose: what a model
+wrote before declining is not its answer. The cause code is Python only so far;
+the apps fail a refusal too (#819).
 
 **Spent retries are not a cause.** Every provider failure is retried, so each
 one reaches the agent wrapped in a `RetryExhaustedError`. Recording that

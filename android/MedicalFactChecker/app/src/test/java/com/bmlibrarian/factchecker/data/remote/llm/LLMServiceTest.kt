@@ -769,6 +769,22 @@ class LLMServiceTest {
     }
 
     @Test
+    fun `an alternative query's blank terms are dropped and the rest trimmed`() = runTest {
+        // #846: a query of blank terms only is no query
+        val answer = """[
+            {"concepts": [{"name": "x", "mesh_terms": [""], "keywords": [" "]}]},
+            {"concepts": [{"name": "y", "mesh_terms": ["", " Aspirin "], "keywords": [" "]}]}
+        ]"""
+        coEvery { openAIApi.chatCompletion(any(), any(), any(), any()) } returns Response.success(
+            OpenAIChatResponse(choices = listOf(OpenAIChatChoice(message = OpenAIChatMessage("assistant", answer))))
+        )
+
+        val concepts = generateAlternativeQueries().getOrThrow().map { it.concepts.single() }
+
+        assertEquals(listOf(listOf("Aspirin") to emptyList<String>()), concepts.map { it.meshTerms to it.keywords })
+    }
+
+    @Test
     fun `alternative queries are asked with their own limit`() = runTest {
         // #813: 22 of 40 answers outgrew the old 1024, and a cut answer is unreadable JSON
         val request = slot<OpenAIChatRequest>()

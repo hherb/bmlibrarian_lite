@@ -59,6 +59,7 @@ from bmlibrarian_lite.data_models import (
     LiteDocument,
     RetrievalShortfall,
     SearchProvider,
+    SearchSession,
 )
 from bmlibrarian_lite.elsevier_api import ElsevierCredentials
 from bmlibrarian_lite.exceptions import (
@@ -71,6 +72,7 @@ from bmlibrarian_lite.exceptions import (
 from bmlibrarian_lite.fulltext_discovery import FulltextDiscoverer
 from bmlibrarian_lite.identifiers import canonical_pmid, read_caller_ids
 from bmlibrarian_lite.llm import LLMClient
+from bmlibrarian_lite.query_converter import keyword_search_notice
 from bmlibrarian_lite.retraction_checks import RetractionChecker, build_retraction_checker
 from bmlibrarian_lite.retraction_screen import (
     RetractionScreen,
@@ -98,7 +100,9 @@ logger = logging.getLogger(__name__)
 _INCOMPLETE_SEARCH_DESCRIPTION = (
     "If a literature source or part of a retrieval fails, the result lists "
     "what is missing in retrieval_shortfalls; if failures leave nothing "
-    "retrieved, an error is returned rather than an empty result."
+    "retrieved, an error is returned rather than an empty result. "
+    "search_query_note is set when the model gave no usable query and the "
+    "question's keywords were searched instead."
 )
 
 # Tells a calling agent how a failed scoring or citation extraction is
@@ -553,9 +557,21 @@ def _paper_check(ctx: _AgentsContext, document: LiteDocument | None) -> PaperChe
     return _screen(ctx, [document]).checks.get(document.id) or unchecked_check()
 
 
+def _query_note(session: SearchSession) -> str | None:
+    """What a caller is told when keywords stood in for the model's query (#850).
+
+    Args:
+        session: The search.
+
+    Returns:
+        The note, or ``None`` when the model's own query was searched.
+    """
+    return keyword_search_notice(session.natural_language_query, session.query)
+
+
 def _fact_check_result(
     report: str,
-    search_query: str,
+    session: SearchSession,
     shortfalls: Sequence[RetrievalShortfall],
     *,
     documents_found: int,
@@ -573,7 +589,7 @@ def _fact_check_result(
 
     Args:
         report: The report, or a message standing in for one.
-        search_query: The query the search ran.
+        session: The search, for its query and the question behind it.
         shortfalls: What the search is missing.
         documents_found: Documents the search returned.
         documents_relevant: Documents that scored at or above the threshold.
@@ -588,16 +604,20 @@ def _fact_check_result(
     Returns:
         The tool result.
     """
-    # Text order: search notice, analysis notice, retraction notice, body. A
+    # Text order: search, keyword, analysis and retraction notices, body. A
     # generated report already carries the last two, so each is put on once.
     qualified = without_retraction_notice(without_analysis_shortfall_notice(report))
     if screen is not None:
         qualified = with_retraction_notice(qualified, screen)
     qualified = with_analysis_shortfall_notice(qualified, analysis_shortfalls)
+    query_note = _query_note(session)
+    if query_note:
+        qualified = f"> **Keyword search:** {query_note}\n\n{qualified}"
     qualified = with_search_shortfall_notice(qualified, shortfalls)
     return {
         "report": qualified,
-        "search_query": search_query,
+        "search_query": session.query,
+        "search_query_note": query_note,
         "documents_found": documents_found,
         "documents_relevant": documents_relevant,
         "citations_extracted": citations_extracted,
@@ -625,7 +645,9 @@ def _handle_fact_check(
         progress: Optional progress reporter for client notifications.
 
     Returns:
-        Dictionary with report markdown, search metadata, scored sources
+        Dictionary with report markdown, search metadata
+        (``search_query_note`` says when the question's keywords were
+        searched for want of a usable query, #850), scored sources
         (each with its ``retraction_status``), ``retrieval_shortfalls``,
         ``analysis_shortfalls`` and ``retraction`` (``left_out``,
         ``unchecked``, ``checked_at``). ``documents_found`` counts what the
@@ -635,6 +657,8 @@ def _handle_fact_check(
         the retraction notice follows those.
 
     Raises:
+        QueryConversionError: If the request to the model for a search query
+            failed; nothing was searched (#850).
         SearchFailedError: If failures left the search with nothing; the
             server returns it as an error, never as "No documents found".
         AnalysisFailedError: If no document could be scored at all; the
@@ -661,7 +685,7 @@ def _handle_fact_check(
     if not documents:
         return _fact_check_result(
             "No documents found matching the query.",
-            session.query,
+            session,
             shortfalls,
             documents_found=0,
         )
@@ -674,7 +698,7 @@ def _handle_fact_check(
         return _fact_check_result(
             # the notice states the count
             "Every document found was retracted and left out.",
-            session.query,
+            session,
             shortfalls,
             documents_found=found,
             screen=screen,
@@ -710,7 +734,7 @@ def _handle_fact_check(
         return _fact_check_result(
             f"Found {len(documents)} documents but none scored above "
             f"the relevance threshold ({min_score}/5).",
-            session.query,
+            session,
             shortfalls,
             documents_found=found,
             analysis_shortfalls=analysis_shortfalls,
@@ -775,7 +799,7 @@ def _handle_fact_check(
 
     return _fact_check_result(
         report,
-        session.query,
+        session,
         shortfalls,
         documents_found=found,
         documents_relevant=len(scored_documents),
@@ -795,12 +819,15 @@ def _handle_search(args: dict[str, Any], ctx: _AgentsContext) -> dict[str, Any]:
         ctx: Shared agent context.
 
     Returns:
-        Dictionary with generated query, the documents not left out as
+        Dictionary with generated query and its ``search_query_note`` (as
+        ``fact_check_claim``'s), the documents not left out as
         retracted (each with its ``retraction_status``; ``total_results``
         counts them), ``retraction`` (what was left out or could not be
         checked) and ``retrieval_shortfalls``.
 
     Raises:
+        QueryConversionError: If the request to the model for a search query
+            failed; nothing was searched (#850).
         SearchFailedError: If failures left the search with nothing.
     """
     query = args["query"]
@@ -820,6 +847,7 @@ def _handle_search(args: dict[str, Any], ctx: _AgentsContext) -> dict[str, Any]:
 
     return {
         "search_query": session.query,
+        "search_query_note": _query_note(session),
         "total_results": len(kept),
         "documents": [
             {
