@@ -49,8 +49,7 @@ others may, when a record could not be read).
   four, record replacement first). Still unmeasured: other providers, scan
   speed, a real phone.
 - **The desktop (#789) is unblocked**: bmlib 0.15.1 on PyPI carries
-  `bmlib.library` (0.13.0, the desktop's floor, does not). Raise the floor
-  with the next bmlib sync, which says what the new version moves.
+  `bmlib.library`. Raise the desktop's floor (0.13.0) with the next bmlib sync.
 - **Owed by the maintainer: the sandboxed click-throughs**: 3a's (plan Task 4
   Step 5), 3b's (plan; also: does a hanging iCloud dataless read block the
   service actor's fetches?), 3c's (plan Task 4 Step 3), 3d's (plan *Owed*).
@@ -253,14 +252,12 @@ have landed):
     persisted tagged union needs named keys and a `schemaVersion` (#163).
     **Measure JATS prevalence from the XML, never through the parser** (#164);
     **bmlib is ahead of Swift — port from it** (#165).
-  - **CI on all three platforms** (#129). **Two scheduled jobs on master,
-    neither red from a merge** (2027-01-01): `bmlib drift` (weekly, red until
-    the next sync triages the ledger) and the nightly live PMC Swift suite, red
-    8 nights of the last 30 (10 of 12 before it retried). **No job may gain a
-    `paths:` filter.** **The Qt preflight (`.github/scripts/qt_preflight.py`,
-    QtWebEngine included) runs before pytest.** No test starts a
-    settings-dialog thread. **`lint_delta.py`** diffs against the merge base;
-    ruff config stays in `[tool.ruff.lint]`.
+  - **CI on all three platforms** (#129). **Two scheduled jobs on master go
+    red without a merge**: `bmlib drift` (until the next sync) and the nightly
+    live PMC Swift suite (8 of the last 30 nights). **No job may gain a
+    `paths:` filter.** **The Qt preflight (`.github/scripts/qt_preflight.py`)
+    runs before pytest.** No test starts a settings-dialog thread. Ruff config
+    stays in `[tool.ruff.lint]`.
   - **Cross-platform parity drift guard** (#105). Python is canonical; read
     `doc/cross_platform/transparency_parity/README.md` before touching a
     pattern; keep `inputs.dir` in `app/build.gradle.kts`; don't reword the
@@ -292,8 +289,7 @@ Open issues by family; each issue carries the detail. None blocks another.
   caption only, so no model sees a table's numbers (the largest of these),
   **#862** the apps read 10⁵ as 105, **#162** the apps never read `rowspan`.
   **#854** share the Retraction Watch copy through the paper library.
-- **The next bmlib sync** (0.13.0 → 0.15.1, the red `bmlib drift` job): 72
-  issues and 32 unnumbered changelog entries to triage on 2027-01-01.
+- **The next bmlib sync** (to 0.15.1): 72 issues, 32 unnumbered entries.
 - **From the bmlib syncs.** PR #757's issues are fixed and unreleased (a
   0.6.1 is the maintainer's call; PRs #765–#767, #771, #774, #775). Still
   deferred: #768, #769 (apps' Ollama), #770 (prompts ask for null), #773
