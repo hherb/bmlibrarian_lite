@@ -1,5 +1,5 @@
 {
-  "comment": "The one bmlib pin for both apps: the bmlib release whose files are committed here. Packages/BmlibSwift is that release's swiftPackage file unpacked (module Bmlib over BmlibFFI.xcframework), and androidLibrary's path is its AAR (Kotlin bindings, the .so for both ABIs, R8 rules); neither is edited. bmlibCommit is the release tag's commit: Android's JVM unit tests build their host library from a bmlib checkout at it, and Gradle's checkBmlibPin refuses any other (override: -Pbmlib.allowUnpinnedCommit=true), because a library from another commit fails UniFFI's checksum check at its first call. rustc is the release build's, which that host build uses too. The bmlib-release workflow downloads both files from the release on every PR, checks each sha256 and compares them with what is committed; its header says how to re-pin. treeSha256 is defined and computed by treeSha256Script over the committed xcframework, so the Python suite checks it with no network.",
+  "comment": "The one bmlib pin for both apps: the bmlib release whose files are committed here. Packages/BmlibSwift is that release's swiftPackage file unpacked (module Bmlib over BmlibFFI.xcframework), and its androidLibrary file is the AAR in android/MedicalFactChecker/app/libs (Kotlin bindings, the .so for both ABIs, R8 rules); neither is edited. bmlibCommit is the release tag's commit: Android's JVM unit tests build their host library from a bmlib checkout at it, and Gradle's checkBmlibPin refuses any other (override: -Pbmlib.allowUnpinnedCommit=true), because a library from another commit may fail UniFFI's checksum check at its first call, or pass it and misread a record (the checksums cover function signatures, not a record's fields). rustc is the release build's, which that host build uses too. The bmlib-release workflow downloads both files from the release on every PR, checks each sha256 and compares them with what is committed; its header says how to re-pin. treeSha256 is defined and computed by treeSha256Script over the committed xcframework, so the Python suite checks it with no network.",
   "bmlibRepository": "https://github.com/hherb/bmlib",
   "bmlibRelease": "v0.16.0",
   "bmlibCommit": "5bb6a6f02a37bcdf5ca415c465044309197104c6",
@@ -8,13 +8,11 @@
   "rustc": "1.98.0",
   "swiftPackage": {
     "file": "BmlibSwift-0.7.0.zip",
-    "sha256": "f72e14d0de327a7e4c55506808bc7ce6cec950d5040828f4aa2beed7da80e0e7",
-    "path": "Packages/BmlibSwift"
+    "sha256": "f72e14d0de327a7e4c55506808bc7ce6cec950d5040828f4aa2beed7da80e0e7"
   },
   "androidLibrary": {
     "file": "bmlib-android-0.7.0.aar",
-    "sha256": "bef0db6e4fb9ac94eb2311c6518277e9bbc33f12250cfc05a18b396cb89b3488",
-    "path": "android/MedicalFactChecker/app/libs/bmlib-android-0.7.0.aar"
+    "sha256": "bef0db6e4fb9ac94eb2311c6518277e9bbc33f12250cfc05a18b396cb89b3488"
   },
   "slices": [
     "ios-arm64",

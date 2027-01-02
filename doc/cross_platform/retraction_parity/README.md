@@ -4,7 +4,7 @@
 status (bmlib#504): 47 rule cases, 24 Crossref parse cases, 5 request cases.
 
 It is copied verbatim from bmlib `tests/fixtures/retraction_status.json` at
-commit `f76721545a76eceb683d9c460fb1f47e5c925cdb` (unchanged at `83cd2b3`, the
+commit `f76721545a76eceb683d9c460fb1f47e5c925cdb` (unchanged at v0.16.0, the
 apps' FFI pin). It is never edited here; a bmlib change arrives by a ledger
 sync (`doc/cross_platform/bmlib_sync/`).
 

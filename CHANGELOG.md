@@ -58,6 +58,9 @@ apps additionally carry their own store version tags (`swift_*`, `appstore_*`).
 - **Desktop: a refused or missing API key, a rate limit and a server error are
   named as such**, where Anthropic's and Ollama's own errors could read
   "Unknown error occurred".
+- **Desktop: a reply of very deeply nested JSON is an unreadable reply.** From
+  PubMed, a MANTA server or the model, it could end the step with a Python
+  `RecursionError`.
 - **Desktop: *Re-run* in Research Questions searches the question's latest
   query.** It took the alphabetically last one, which could be an older one or
   one of smart search's alternatives, and always was a keyword search if the
@@ -205,9 +208,11 @@ apps additionally carry their own store version tags (`swift_*`, `appstore_*`).
   Android library (Rust crate 0.7.0) from that release in place of a library
   built in this repository. On macOS, an article's XML kept in the paper
   library is read in the encoding it declares (UTF-8, UTF-16, ISO-8859-1 or
-  US-ASCII), where one not in UTF-8 was refused; and a record left half
+  US-ASCII), where one not in UTF-8 was refused; one that declares any other
+  encoding is now refused, even if its text is UTF-8. A record left half
   written in a library folder makes the clear say *other users unknown*, as
-  an unreadable record does.
+  an unreadable record does. A file the library refuses is described as *not
+  yet in the paper library*, not as waiting for the library to be reached.
 
 ## [0.6.0] - 2026-11-10
 

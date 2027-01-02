@@ -18,11 +18,6 @@
 import Bmlib
 import Foundation
 
-/// bmlib's own wording for a library error, read by `errorDescription` (the
-/// binding's doc asks the app for this conformance; UniFFI 0.32.2 leaves it
-/// out).
-extension LibraryError: CustomStringConvertible {}
-
 /// An open library folder with access to it started: what the app holds from
 /// launch (or a choice) until it quits or the user stops using the library.
 ///

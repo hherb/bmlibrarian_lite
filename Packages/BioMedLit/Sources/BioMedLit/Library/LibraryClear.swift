@@ -78,7 +78,7 @@ public struct LibraryListedPaper: Sendable, Equatable {
 public struct LibraryListing: Sendable, Equatable {
     /// Every paper folder, ordered by name.
     public let papers: [LibraryListedPaper]
-    /// Each thing the scan found odd and did not use, as Swift prints the
+    /// Each thing the scan found out of order, as Swift prints the
     /// generated `LibraryProblem` (bmlib-ffi exports no Display for it).
     /// shortcut: no sentence per kind yet (as StudyAnalyzer's clear); give
     /// each one before the App Store release.
@@ -299,7 +299,7 @@ public enum LibraryClear {
         case let .leftoverTemp(folder, name):
             // a temp in `records/` may be a record not yet written in full
             return name.hasPrefix(BioMedLitConstants.libraryRecordsPrefix) ? folder : nil
-        // each of these leaves every record read and counted
+        // bmlib counts the folder's records as complete beside each of these
         case .conflictingIds, .bidiControl, .unrecordedFile, .strayEntry, .badFolderName, .undecodableName,
              .specialFile, .strayFolder:
             return nil

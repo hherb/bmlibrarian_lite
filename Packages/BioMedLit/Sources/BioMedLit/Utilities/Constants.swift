@@ -1132,7 +1132,7 @@ public enum BioMedLitConstants {
     /// What the scan found odd, under the list.
     public static func libraryClearProblems(_ problems: [String]) -> String {
         "The library scan also found \(problems.count == 1 ? "1 thing" : "\(problems.count) things") "
-            + "it did not use: \(problems.joined(separator: "; "))."
+            + "out of order: \(problems.joined(separator: "; "))."
     }
 
     /// A document's note when its library file was removed in the manual clear.

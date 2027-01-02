@@ -241,7 +241,9 @@ bmlibrarian_lite/
 ├── docs/superpowers/        # Feature plans and design specs (plans/, specs/)
 ├── ios/                     # iOS + macOS multiplatform app (Swift/SwiftUI)
 ├── android/                 # Android app (Kotlin/Compose)
-└── Packages/BioMedLit/      # Shared Swift package (iOS/macOS), incl. BmlibFFI.xcframework
+└── Packages/
+    ├── BioMedLit/           # Shared Swift package (iOS/macOS)
+    └── BmlibSwift/          # bmlib's own Swift package, as released (BmlibFFI.xcframework)
 ```
 
 ### Core Components
@@ -1074,7 +1076,7 @@ reader:
 | `bmlib.publications.retractions` | `import_retraction_watch_export`, `lookup_retractions` | `retraction_export.py` |
 | `bmlib.publications.schema` | `ensure_schema` (the export copy's tables) | `retraction_export.py` |
 | `bmlib.db` | `connect_sqlite` | `retraction_export.py` |
-| `bmlib.citations` | `find_passage`, `PassageMatch` (citation highlighting; its guard against a near match that changes what the source says sets the 0.16.0 floor) | `gui/text_highlighting.py` |
+| `bmlib.citations` | `find_passage`, `PassageMatch` (citation highlighting; its guard rejects a near match that changes what the source says) | `gui/text_highlighting.py` |
 | `bmlib.llm.utils` | `strict_json_loads` (a model's JSON, NaN and Infinity refused; #761) | `agents/base.py`, `agents/scoring_agent.py`, `agents/citation_agent.py`, `quality/quality_agent.py`, `quality/study_classifier.py`, `benchmarking/quality_runner.py`, `pmc_open_data.py`, `search_failures.py` |
 | `bmlib.agents` | `JSON_CORRECTION_NOTE` (the retry's note after unreadable JSON) | `agents/base.py` |
 | `bmlib.fulltext.pdf_converter` | `PyMuPDFConverter`, `PDFLimit`, `PDFErrorKind`, `PDFExtractionError` (a PDF's text, whose fault a failed read is; #762) | `pdf_utils.py`, `fulltext_discovery.py`, `full_text_upload.py` |
@@ -1151,9 +1153,10 @@ The ledger's shape, the check's exit codes and how to start a sync are in
 The iOS/macOS and Android apps call bmlib's Rust crate through UniFFI
 (decision record: `doc/cross_platform/bmlib_sync/uniffi_spike.md`). They use
 it for the retraction rule, Crossref request and parse, and the Retraction
-Watch index, so all three platforms decide a verdict by the same code;
-`BmlibJATSAdapter` (Swift) and the Android FFI tests also exercise its JATS
-parser.
+Watch index, so all three platforms decide a verdict by the same code. macOS
+also uses its shared paper library (`BioMedLit/Library/`), which checks a kept
+article's XML with bmlib's JATS parser. Elsewhere only `BmlibJATSAdapter`
+(Swift) and the Android FFI tests exercise that parser.
 
 - **The one pin for both apps** is
   `Packages/BioMedLit/Frameworks/BmlibFFI.pin.json`: the bmlib release

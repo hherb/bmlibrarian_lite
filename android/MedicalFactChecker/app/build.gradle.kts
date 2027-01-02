@@ -169,9 +169,10 @@ tasks.withType<Test>().configureEach {
 // - The checkout must be at the commit the AAR was built from:
 //   BmlibFFI.pin.json's bmlibCommit, the one pin both apps share. checkBmlibPin
 //   refuses any other commit, or uncommitted changes under rust/, before cargo
-//   runs, because a library from another commit fails UniFFI's checksum check
-//   at its first call. -Pbmlib.allowUnpinnedCommit=true builds anyway, with a
-//   warning.
+//   runs, because a library from another commit may fail UniFFI's checksum
+//   check at its first call, or pass it and misread a record (the checksums
+//   cover function signatures, not a record's fields).
+//   -Pbmlib.allowUnpinnedCommit=true builds anyway, with a warning.
 // - With no checkout configured, nothing below runs and the bmlib FFI tests
 //   skip themselves (CI fails if they skip).
 val bmlibAndroidAar = "libs/bmlib-android-0.7.0.aar"
@@ -237,7 +238,9 @@ if (bmlibDir != null) {
                 head == null -> "$checkout is not a git checkout, so its commit cannot be checked"
                 head != pinned -> "$checkout is at $head, but the committed AAR was built " +
                     "from $pinned (BmlibFFI.pin.json)"
-                !changes.isNullOrEmpty() -> "$checkout has uncommitted changes under rust/:\n$changes"
+                changes == null -> "git status failed in $checkout, so uncommitted changes under rust/ " +
+                    "cannot be ruled out"
+                changes.isNotEmpty() -> "$checkout has uncommitted changes under rust/:\n$changes"
                 else -> null
             }
             if (problem != null) {
@@ -245,7 +248,7 @@ if (bmlibDir != null) {
                     throw GradleException(
                         "bmlib's host library would not match the AAR's bindings: $problem. " +
                             "Check out the pinned commit, or pass -P$bmlibAllowUnpinnedProperty=true " +
-                            "to build it anyway (a mismatch fails UniFFI's checksum check at the first call)."
+                            "to build it anyway (a mismatch may fail UniFFI's checksum check, or pass it and misread a record)."
                     )
                 }
                 logger.warn(

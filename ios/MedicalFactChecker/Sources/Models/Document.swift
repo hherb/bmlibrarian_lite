@@ -418,8 +418,9 @@ final class Document {
     /// The sentences of ``libraryNotices(libraryState:)``, each followed by
     /// bmlib's or the session's text.
     private enum LibraryNoticeCopy {
-        /// Before why a source waits for the library.
-        static let waitingPrefix = "Kept in this app until the paper library can be reached: "
+        /// Before why a source waits for the library: it was not reached, or
+        /// it refused for now (``LibrarySource/waits(_:)``).
+        static let waitingPrefix = "Kept in this app, not yet in the paper library: "
         /// Before what went wrong with the library, when nothing waits.
         static let failurePrefix = "The paper library could not be used for this paper: "
         /// Before why the library cannot be reached.

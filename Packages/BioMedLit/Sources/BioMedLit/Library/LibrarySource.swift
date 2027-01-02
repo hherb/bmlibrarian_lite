@@ -222,7 +222,11 @@ public final class LibrarySource: FullTextLibrary {
     /// name or installation, a newer record). Our own reason (a `String`: a
     /// kind or digest the library has not) is no reachability failure; any
     /// other error (a panic in bmlib) waits, so the source is kept, not lost.
-    /// Exhaustive, so a case bmlib adds fails the build here.
+    /// Exhaustive, so a case bmlib adds fails the build here. bmlib also
+    /// returns `Io` for some refusals that stay until the folder is put right
+    /// (a JATS in an encoding it does not read, bmlib#849; a folder whose
+    /// records it cannot read, bmlib#778): those wait too, so the source is
+    /// kept, and the reader's sentence promises no return.
     static func waits(_ error: Any) -> Bool {
         switch error {
         case let error as LibraryError:

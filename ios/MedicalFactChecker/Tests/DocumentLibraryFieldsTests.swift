@@ -138,7 +138,7 @@ final class DocumentLibraryFieldsTests: XCTestCase {
         let document = makeDocument()
         document.applyFullTextResult(BioMedLitAdapters.toAppFullTextResult(libraryPDF(waiting: true, failure: why)))
         XCTAssertEqual(document.libraryNotices(libraryState: .notChosen),
-                       ["Kept in this app until the paper library can be reached: \(why)."])
+                       ["Kept in this app, not yet in the paper library: \(why)."])
     }
 
     /// A failure that left nothing waiting is still told, in its own sentence.

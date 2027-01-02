@@ -2934,7 +2934,7 @@
       "swift": "n/a",
       "android": "n/a",
       "issue": null,
-      "note": "The desktop takes the guard by import: `pyproject.toml` requires `bmlib>=0.13.0`, the first release with it, and `gui/text_highlighting.find_passage_in_abstract` reads `match.matched` (not the similarity), so a near match that changes a number, a negation or a direction is no longer highlighted. Both changelog entries (0.13.0 Changed — breaking, and Fixed) are this one change. The apps locate no passage."
+      "note": "The desktop takes the guard by import: bmlib 0.13.0 was the first release with it (`pyproject.toml` requires `bmlib>=0.16.0`), and `gui/text_highlighting.find_passage_in_abstract` reads `match.matched` (not the similarity), so a near match that changes a number, a negation or a direction is no longer highlighted. Both changelog entries (0.13.0 Changed — breaking, and Fixed) are this one change. The apps locate no passage."
     },
     {
       "id": "bmlib#634",
@@ -3240,7 +3240,7 @@
       "swift": "ported",
       "android": "owed",
       "issue": "#788",
-      "note": "Decided 2026-11-15: every bmlib-family app uses the shared paper library wherever its platform allows. The macOS app adopts it in steps 3a–3d (#788). Comes with the library through the FFI pin (`747e7a80`, bmlib #785's merge); nothing to port by hand. Swift reads them as `LibraryScan.newestSource`, `LibraryScan.listsUse`, `libraryIds` and `paperIdsContradiction` instead of a copy of the service's rules."
+      "note": "Decided 2026-11-15: every bmlib-family app uses the shared paper library wherever its platform allows. The macOS app adopts it in steps 3a–3d (#788). Comes with the library through the FFI pin (since `747e7a80`, bmlib #785's merge); nothing to port by hand. Swift reads them as `LibraryScan.newestSource`, `LibraryScan.listsUse`, `libraryIds` and `paperIdsContradiction` instead of a copy of the service's rules."
     },
     {
       "id": "bmlib#780",
@@ -3249,7 +3249,7 @@
       "swift": "owed",
       "android": "owed",
       "issue": "#788",
-      "note": "Decided 2026-11-15: every bmlib-family app uses the shared paper library wherever its platform allows. The macOS app adopts it in steps 3a–3d (#788). Comes with the library through the FFI pin (`747e7a80`, bmlib #785's merge); nothing to port by hand. Rust-side logging only; no app code changes."
+      "note": "Decided 2026-11-15: every bmlib-family app uses the shared paper library wherever its platform allows. The macOS app adopts it in steps 3a–3d (#788). Comes with the library through the FFI pin (since `747e7a80`, bmlib #785's merge); nothing to port by hand. Rust-side logging only; no app code changes."
     },
     {
       "id": "bmlib#782",
@@ -3258,7 +3258,7 @@
       "swift": "owed",
       "android": "owed",
       "issue": "#788",
-      "note": "Decided 2026-11-15: every bmlib-family app uses the shared paper library wherever its platform allows. Comes with the FFI pin (`747e7a80`); `JatsParseReport` in the binding now carries the DEBUG lines."
+      "note": "Decided 2026-11-15: every bmlib-family app uses the shared paper library wherever its platform allows. Comes with the FFI pin (since `747e7a80`); `JatsParseReport` in the binding now carries the DEBUG lines."
     },
     {
       "id": "bmlib:unreleased-meca-s3",
@@ -3348,7 +3348,7 @@
       "swift": "owed",
       "android": "owed",
       "issue": "#867",
-      "note": "Audited at the 0.16.0 sync (2027-01-02) by reading the code. Every platform still prices a model it does not know by a guess and shows the sum as a cost: the desktop an unlisted Claude id at its family's price or `ANTHROPIC_UNKNOWN_FAMILY_PRICING`, and an unlisted benchmark model at `DEFAULT_MODEL_PRICING` (constants.py); Swift at `CostCalculator.defaultPricing` (1.0/3.0), which also counts against the budget; Android at a per-provider default (`ModelPricing.kt`) or 0.0, which History shows as a free call is shown. None counts unpriced calls or marks a total incomplete. The built-in tables are older than bmlib's of 2027-01-01: the desktop has no `claude-haiku-5-5` row, so its default classifier model is priced as the Haiku family (1.00/5.00, where bmlib has 0.10/0.50), and `claude-fable-5-2` at 10/50 (bmlib: 8/40); the apps have no GPT-6 row and charge DeepSeek's peak price at every hour. The apps read no cached-input or cache-write counts (the desktop sends no `cache_control`). No platform has Gemini or fetches prices (`refresh_prices`): those parts are n/a."
+      "note": "Audited at the 0.16.0 sync (2027-01-02) by reading the code. Every platform still prices a model it does not know by a guess and shows the sum as a cost: the desktop an unlisted Claude id at its family's price or `ANTHROPIC_UNKNOWN_FAMILY_PRICING`, and an unlisted benchmark model at `DEFAULT_MODEL_PRICING` (constants.py); Swift an unlisted Claude id at its family's rate and any other at `CostCalculator.defaultPricing` (1.0/3.0), which also counts against the budget; Android at a per-provider default (`ModelPricing.kt`) or 0.0, which History shows as a free call is shown. None counts unpriced calls or marks a total incomplete. The built-in tables are older than bmlib's of 2027-01-01: the desktop has no `claude-haiku-5-5` row, so its default classifier model is priced as the Haiku family (1.00/5.00, where bmlib has 0.10/0.50), and `claude-fable-5-2` at 10/50 (bmlib: 8/40); the apps have no GPT-6 row and charge DeepSeek's peak price at every hour. The apps read no cached-input or cache-write counts (the desktop sends no `cache_control`). No platform has Gemini or fetches prices (`refresh_prices`): those parts are n/a."
     },
     {
       "id": "bmlib#996",
@@ -3357,7 +3357,7 @@
       "swift": "owed",
       "android": "owed",
       "issue": "#867",
-      "note": "Audited at the 0.16.0 sync (2027-01-02) by reading the code. Every platform still prices a model it does not know by a guess and shows the sum as a cost: the desktop an unlisted Claude id at its family's price or `ANTHROPIC_UNKNOWN_FAMILY_PRICING`, and an unlisted benchmark model at `DEFAULT_MODEL_PRICING` (constants.py); Swift at `CostCalculator.defaultPricing` (1.0/3.0), which also counts against the budget; Android at a per-provider default (`ModelPricing.kt`) or 0.0, which History shows as a free call is shown. None counts unpriced calls or marks a total incomplete. The built-in tables are older than bmlib's of 2027-01-01: the desktop has no `claude-haiku-5-5` row, so its default classifier model is priced as the Haiku family (1.00/5.00, where bmlib has 0.10/0.50), and `claude-fable-5-2` at 10/50 (bmlib: 8/40); the apps have no GPT-6 row and charge DeepSeek's peak price at every hour. The apps read no cached-input or cache-write counts (the desktop sends no `cache_control`). No platform has Gemini or fetches prices (`refresh_prices`): those parts are n/a."
+      "note": "Audited at the 0.16.0 sync (2027-01-02) by reading the code. Every platform still prices a model it does not know by a guess and shows the sum as a cost: the desktop an unlisted Claude id at its family's price or `ANTHROPIC_UNKNOWN_FAMILY_PRICING`, and an unlisted benchmark model at `DEFAULT_MODEL_PRICING` (constants.py); Swift an unlisted Claude id at its family's rate and any other at `CostCalculator.defaultPricing` (1.0/3.0), which also counts against the budget; Android at a per-provider default (`ModelPricing.kt`) or 0.0, which History shows as a free call is shown. None counts unpriced calls or marks a total incomplete. The built-in tables are older than bmlib's of 2027-01-01: the desktop has no `claude-haiku-5-5` row, so its default classifier model is priced as the Haiku family (1.00/5.00, where bmlib has 0.10/0.50), and `claude-fable-5-2` at 10/50 (bmlib: 8/40); the apps have no GPT-6 row and charge DeepSeek's peak price at every hour. The apps read no cached-input or cache-write counts (the desktop sends no `cache_control`). No platform has Gemini or fetches prices (`refresh_prices`): those parts are n/a."
     },
     {
       "id": "bmlib#999",
@@ -3932,7 +3932,7 @@
       "python": "equivalent",
       "swift": "owed",
       "android": "owed",
-      "issue": null,
+      "issue": "#871",
       "note": "Audited at the 0.16.0 sync (2027-01-02) by reading the code; nothing was timed. The desktop reads a tree: an empty element costs nothing beyond itself. Both apps have a comparable cost: every end tag trims and normalises `elementText`, which for an element without its own buffer (`break`, `td`, `tr`) is the enclosing buffer whole, and that buffer is never emptied, so each such tag costs in proportion to the text gathered so far (`JATSXMLParser.swift`, `JATSXMLParser.kt`). Android also copies the whole buffer on every text event (`textStack.last() + text`)."
     },
     {

@@ -61,8 +61,8 @@ dependencies = [
     # MCP server
     "mcp>=1.0.0,<2.0",
     # 0.16.0 is the bmlib this repository is synced against (its ledger's commit
-    # is that release's tag) and the first whose find_passage rejects a near
-    # match that changes what the source says (bmlib#972).
+    # is that release's tag). Not below 0.15.0: find_passage before it takes a
+    # quote with a replaced word as the source's.
     "bmlib>=0.16.0",
 ]
 
