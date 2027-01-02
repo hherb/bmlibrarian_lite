@@ -113,10 +113,6 @@ def strict_response_json(response: requests.Response) -> Any:
         raise requests.exceptions.JSONDecodeError(
             f"not {SERVICE_JSON_ENCODING}: {exc.reason}", "", exc.start
         ) from None
-    except RecursionError:
-        # The decoder recurses before bmlib's depth check runs; bmlib's pin
-        # predates its own fix (bmlib#758).
-        raise requests.exceptions.JSONDecodeError("nested too deeply to decode", "", 0) from None
 
 
 def _is_spent_timeout_retry(exc: requests.RequestException) -> bool:

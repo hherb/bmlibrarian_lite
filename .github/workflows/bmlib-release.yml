@@ -1,0 +1,126 @@
+name: bmlib release files
+
+permissions:
+  contents: read
+
+# The apps take bmlib's Rust library as the files of one bmlib release, committed
+# here: Packages/BmlibSwift (its BmlibSwift-<version>.zip, unpacked) and the AAR
+# under android/MedicalFactChecker/app/libs. This job downloads both from the
+# release BmlibFFI.pin.json names and fails unless each has the pin's sha256 and
+# is what is committed, and unless the release's tag is the pin's bmlibCommit
+# (#583). A committed binary is checked, not trusted.
+#
+# It compares with bmlib's published build and no longer rebuilds one: bmlib's
+# own release workflow builds these files, and a second build here would have to
+# match its rustc and Apple linker byte for byte.
+#
+# To re-pin, on a PR branch:
+#   1. gh release download <tag> --repo hherb/bmlib
+#   2. replace Packages/BmlibSwift with the unpacked BmlibSwift-<version>.zip, and
+#      the AAR in android/MedicalFactChecker/app/libs with
+#      bmlib-android-<version>.aar (bmlibAndroidAar in app/build.gradle.kts names
+#      it);
+#   3. in the pin, set bmlibRelease, bmlibCommit (the tag's commit),
+#      bmlibCrateVersion, each file's name, sha256 and path, rustc and
+#      uniffiVersion (the release's), and treeSha256
+#      (.github/scripts/xcframework_tree_sha256.py on the new xcframework);
+#   4. copy bmlib's tests/fixtures/retraction_status.json at that commit over
+#      doc/cross_platform/retraction_parity/ (android-tests.yml compares them);
+#   5. sync the ledger to the same commit (doc/cross_platform/bmlib_sync).
+#
+# Deliberately NOT filtered by `paths:` (HANDOVER: no job gains one).
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+concurrency:
+  group: bmlib-release-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PIN: Packages/BioMedLit/Frameworks/BmlibFFI.pin.json
+
+jobs:
+  compare:
+    name: The committed files are the pinned release's
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Read the pin
+        id: pin
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          pin = json.load(open(os.environ["PIN"]))
+          print(f"release={pin['bmlibRelease']}")
+          print(f"commit={pin['bmlibCommit']}")
+          for key, name in (("swiftPackage", "swift"), ("androidLibrary", "aar")):
+              for field in ("file", "sha256", "path"):
+                  print(f"{name}_{field}={pin[key][field]}")
+          PY
+
+      - name: The release's tag is the pinned commit
+        env:
+          RELEASE: ${{ steps.pin.outputs.release }}
+          COMMIT: ${{ steps.pin.outputs.commit }}
+        run: |
+          set -o pipefail
+          # An annotated tag lists its commit on the peeled (^{}) line, which sorts last.
+          tagged="$(git ls-remote https://github.com/hherb/bmlib "refs/tags/$RELEASE" "refs/tags/$RELEASE^{}" \
+            | sort -k2 | tail -n 1 | cut -f1)"
+          if [ "$tagged" != "$COMMIT" ]; then
+            echo "::error::bmlib's $RELEASE is at '$tagged', the pin's bmlibCommit is $COMMIT"
+            exit 1
+          fi
+
+      - name: Download the release's files
+        env:
+          # hherb/bmlib is public; the token only lifts the anonymous rate limit.
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ steps.pin.outputs.release }}
+          SWIFT_FILE: ${{ steps.pin.outputs.swift_file }}
+          AAR_FILE: ${{ steps.pin.outputs.aar_file }}
+        run: |
+          gh release download "$RELEASE" --repo hherb/bmlib --dir "$RUNNER_TEMP/release" \
+            --pattern "$SWIFT_FILE" --pattern "$AAR_FILE"
+
+      - name: Each file has the pin's sha256
+        working-directory: ${{ runner.temp }}/release
+        env:
+          SWIFT_FILE: ${{ steps.pin.outputs.swift_file }}
+          SWIFT_SHA256: ${{ steps.pin.outputs.swift_sha256 }}
+          AAR_FILE: ${{ steps.pin.outputs.aar_file }}
+          AAR_SHA256: ${{ steps.pin.outputs.aar_sha256 }}
+        run: |
+          printf '%s  %s\n' "$SWIFT_SHA256" "$SWIFT_FILE" "$AAR_SHA256" "$AAR_FILE" | sha256sum --check --strict -
+
+      - name: Compare with what is committed
+        env:
+          SWIFT_FILE: ${{ steps.pin.outputs.swift_file }}
+          SWIFT_PATH: ${{ steps.pin.outputs.swift_path }}
+          AAR_FILE: ${{ steps.pin.outputs.aar_file }}
+          AAR_PATH: ${{ steps.pin.outputs.aar_path }}
+        run: |
+          status=0
+          unzip -q "$RUNNER_TEMP/release/$SWIFT_FILE" -d "$RUNNER_TEMP/unpacked"
+          # --no-dereference: the macOS slice's symlinks are compared as links.
+          diff -r --no-dereference "$RUNNER_TEMP/unpacked/BmlibSwift" "$SWIFT_PATH" || status=1
+          cmp "$RUNNER_TEMP/release/$AAR_FILE" "$AAR_PATH" || status=1
+          python3 .github/scripts/xcframework_tree_sha256.py \
+            "$SWIFT_PATH/BmlibFFI.xcframework" --check "$PIN" || status=1
+          # One AAR only: a stale one beside it would be a second set of bindings.
+          if [ "$(find "$(dirname "$AAR_PATH")" -name '*.aar' | wc -l)" != 1 ]; then
+            echo "::error::$(dirname "$AAR_PATH") holds more than the pinned AAR"
+            status=1
+          fi
+          if [ "$status" != 0 ]; then
+            echo "::error::What is committed differs from bmlib's ${{ steps.pin.outputs.release }}." \
+              "Re-pin from the release (see the comment at the top of this workflow)."
+          fi
+          exit "$status"

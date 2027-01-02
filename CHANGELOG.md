@@ -198,6 +198,17 @@ apps additionally carry their own store version tags (`swift_*`, `appstore_*`).
   model that has retired is replaced by the newest Sonnet in the live list,
   as on iOS/macOS, not by the app's hard-coded default.
 
+### Changed
+
+- **bmlib 0.16.0 on every platform.** The desktop needs bmlib 0.16.0 or
+  later. The iOS/macOS and Android apps take bmlib's own Swift package and
+  Android library (Rust crate 0.7.0) from that release in place of a library
+  built in this repository. On macOS, an article's XML kept in the paper
+  library is read in the encoding it declares (UTF-8, UTF-16, ISO-8859-1 or
+  US-ASCII), where one not in UTF-8 was refused; and a record left half
+  written in a library folder makes the clear say *other users unknown*, as
+  an unreadable record does.
+
 ## [0.6.0] - 2026-11-10
 
 ### Added

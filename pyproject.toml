@@ -60,8 +60,10 @@ dependencies = [
     "pygments>=2.17.0",
     # MCP server
     "mcp>=1.0.0,<2.0",
-    # 0.13.0 is the first release with find_passage's contradiction guard (bmlib#632).
-    "bmlib>=0.13.0",
+    # 0.16.0 is the bmlib this repository is synced against (its ledger's commit
+    # is that release's tag) and the first whose find_passage rejects a near
+    # match that changes what the source says (bmlib#972).
+    "bmlib>=0.16.0",
 ]
 
 [project.optional-dependencies]

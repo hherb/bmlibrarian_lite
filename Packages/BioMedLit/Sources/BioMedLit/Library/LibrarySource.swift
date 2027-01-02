@@ -15,7 +15,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 #if os(macOS)
-import BmlibCore
+import Bmlib
 import Foundation
 
 /// The fetch's library: an open library folder (step 3a's ``LibraryAccess``)
@@ -61,11 +61,8 @@ public final class LibrarySource: FullTextLibrary {
         let at = "\(held.file.folder)/\(held.file.name)"
         let article: JatsArticle
         do {
-            guard let xml = String(data: held.bytes, encoding: .utf8) else {
-                return unusable(BioMedLitConstants.libraryJATSUnparseableNote(
-                    file: at, reason: BioMedLitConstants.libraryJATSNotUTF8Reason))
-            }
-            article = try parseJats(xml: xml)
+            // the bytes as kept: bmlib reads them by their declaration (bmlib#491)
+            article = try parseJatsBytes(xml: held.bytes)
         } catch {
             return unusable(BioMedLitConstants.libraryJATSUnparseableNote(file: at, reason: Self.jatsReason(error)))
         }
@@ -245,7 +242,8 @@ public final class LibrarySource: FullTextLibrary {
     /// error.
     static func jatsReason(_ error: Error) -> String {
         switch error {
-        case let JatsError.Xml(reason), let JatsError.Resource(reason): return reason
+        case let JatsError.Xml(reason), let JatsError.Resource(reason), let JatsError.Encoding(reason):
+            return reason
         case let JatsError.NestingTooDeep(depth, limit):
             return BioMedLitConstants.libraryJATSNestingReason(depth: depth, limit: limit)
         default: return "\(error)"

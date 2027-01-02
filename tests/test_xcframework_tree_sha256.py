@@ -12,9 +12,9 @@ import pytest
 
 PROJECT_ROOT = Path(__file__).parent.parent
 SCRIPT_PATH = PROJECT_ROOT / ".github" / "scripts" / "xcframework_tree_sha256.py"
-FRAMEWORKS = PROJECT_ROOT / "Packages" / "BioMedLit" / "Frameworks"
-COMMITTED_XCFRAMEWORK = FRAMEWORKS / "BmlibFFI.xcframework"
-COMMITTED_PIN = FRAMEWORKS / "BmlibFFI.pin.json"
+PACKAGES = PROJECT_ROOT / "Packages"
+COMMITTED_XCFRAMEWORK = PACKAGES / "BmlibSwift" / "BmlibFFI.xcframework"
+COMMITTED_PIN = PACKAGES / "BioMedLit" / "Frameworks" / "BmlibFFI.pin.json"
 
 
 def _load_script() -> ModuleType:

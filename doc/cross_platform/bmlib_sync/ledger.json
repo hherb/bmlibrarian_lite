@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "bmlib_commit": "747e7a8098c46f88703ee2a7e977934006bb9ecb",
+  "bmlib_commit": "5bb6a6f02a37bcdf5ca415c465044309197104c6",
   "from_bmlib": [
     {
       "id": "lite:pubmed-articleid-reference-list",
@@ -3204,7 +3204,7 @@
       "swift": "n/a",
       "android": "n/a",
       "issue": null,
-      "note": "Python only. The desktop calls bmlib's own `strict_json_loads` (#761), from PyPI with no upper bound, so the fix reaches it with bmlib's next release. Until then a model reply nested past the stack (measured at 100,000 levels) would raise `RecursionError`, but no reply within the agents' token limits can nest that deep, and the service bodies that could are still read leniently (#781)."
+      "note": "Python only. The desktop calls bmlib's own `strict_json_loads` (#761), and its floor, bmlib 0.16.0, carries the fix: a reply nested past the stack is a `JSONDecodeError` (measured to 2,000,000 levels at the 0.16.0 sync), so `search_failures.strict_response_json` no longer catches `RecursionError` itself."
     },
     {
       "id": "bmlib#769",
@@ -3304,6 +3304,1014 @@
       "android": "ported",
       "issue": "#855",
       "note": "Ported with bmlib#868. The desktop renders no table cells and joins words at a `<break/>` (#861)."
+    },
+    {
+      "id": "bmlib:0.16.0-no-stored-text-embedding-or-cached",
+      "title": "No stored text, embedding or cached full text goes stale",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "Upgrade note on bmlib's own stored values, caches and version constants (`RENDERER_VERSION`, the canonical texts, `bmlib.embed.store`); no lite platform stores them."
+    },
+    {
+      "id": "bmlib:0.16.0-a-stored-find-passage-verdict-may",
+      "title": "A stored `find_passage` verdict may no longer hold",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "Upgrade note. The desktop takes it by import: `pyproject.toml` requires `bmlib>=0.16.0`, and `gui/text_highlighting.find_passage_in_abstract` reads `match.matched`. It keeps no verdict: the highlight asks again each time it draws. The apps locate no passage."
+    },
+    {
+      "id": "bmlib:0.16.0-a-cost-an-app-stored-earlier",
+      "title": "A cost an app stored earlier may be a guess",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "Upgrade note on costs bmlib computed. Lite prices its calls itself; its own guessed prices are the owed row bmlib#996."
+    },
+    {
+      "id": "bmlib#984",
+      "title": "An appraisal file whose reviewer's name is longer than 80 characters is now refused",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's StudyAnalyzer work (appraisal file, rater agreement, RoB 2, PRISMA 2020, evidence weight, the digest its agents read); lite has none of it."
+    },
+    {
+      "id": "bmlib#733",
+      "title": "A call whose price bmlib does not know has no cost",
+      "python": "owed",
+      "swift": "owed",
+      "android": "owed",
+      "issue": null,
+      "note": "Audited at the 0.16.0 sync (2027-01-02) by reading the code. Every platform still prices a model it does not know by a guess and shows the sum as a cost: the desktop an unlisted Claude id at its family's price or `ANTHROPIC_UNKNOWN_FAMILY_PRICING`, and an unlisted benchmark model at `DEFAULT_MODEL_PRICING` (constants.py); Swift at `CostCalculator.defaultPricing` (1.0/3.0), which also counts against the budget; Android at a per-provider default (`ModelPricing.kt`) or 0.0, which History shows as a free call is shown. None counts unpriced calls or marks a total incomplete. The built-in tables are older than bmlib's of 2027-01-01: the desktop has no `claude-haiku-5-5` row, so its default classifier model is priced as the Haiku family (1.00/5.00, where bmlib has 0.10/0.50), and `claude-fable-5-2` at 10/50 (bmlib: 8/40); the apps have no GPT-6 row and charge DeepSeek's peak price at every hour. The apps read no cached-input or cache-write counts (the desktop sends no `cache_control`). No platform has Gemini or fetches prices (`refresh_prices`): those parts are n/a."
+    },
+    {
+      "id": "bmlib#996",
+      "title": "A call whose price bmlib does not know has no cost",
+      "python": "owed",
+      "swift": "owed",
+      "android": "owed",
+      "issue": null,
+      "note": "Audited at the 0.16.0 sync (2027-01-02) by reading the code. Every platform still prices a model it does not know by a guess and shows the sum as a cost: the desktop an unlisted Claude id at its family's price or `ANTHROPIC_UNKNOWN_FAMILY_PRICING`, and an unlisted benchmark model at `DEFAULT_MODEL_PRICING` (constants.py); Swift at `CostCalculator.defaultPricing` (1.0/3.0), which also counts against the budget; Android at a per-provider default (`ModelPricing.kt`) or 0.0, which History shows as a free call is shown. None counts unpriced calls or marks a total incomplete. The built-in tables are older than bmlib's of 2027-01-01: the desktop has no `claude-haiku-5-5` row, so its default classifier model is priced as the Haiku family (1.00/5.00, where bmlib has 0.10/0.50), and `claude-fable-5-2` at 10/50 (bmlib: 8/40); the apps have no GPT-6 row and charge DeepSeek's peak price at every hour. The apps read no cached-input or cache-write counts (the desktop sends no `cache_control`). No platform has Gemini or fetches prices (`refresh_prices`): those parts are n/a."
+    },
+    {
+      "id": "bmlib#999",
+      "title": "OpenAI's default model is `gpt-6-luna`",
+      "python": "n/a",
+      "swift": "owed",
+      "android": "owed",
+      "issue": null,
+      "note": "The desktop has no OpenAI provider. Audited at the 0.16.0 sync (2027-01-02) by reading the code; no live call was made. Both apps send OpenAI `max_completion_tokens` for every model (keyed on the provider; lite #831), but they still send `temperature` (`LLMService.swift`, `LLMService.kt`), which bmlib's probe found refused with a 400 by `gpt-5.5` and every later model (bmlib `docs/DECISIONS.md`), and their model filter (`ModelFetchService`: `gpt-5`, `gpt-4`, `o3`, `o4`) lists no GPT-6 model. Their default is `gpt-5.2`, which takes a temperature; the offline lists still offer `gpt-4o` and `gpt-4o-mini`, which OpenAI ends on 2027-01-14. A stored model no longer offered is replaced only when Settings loads a live list."
+    },
+    {
+      "id": "bmlib#995",
+      "title": "DeepSeek's default model is `deepseek-flash`, which thinks",
+      "python": "n/a",
+      "swift": "declined",
+      "android": "declined",
+      "issue": null,
+      "note": "The desktop has no DeepSeek provider. The apps turn DeepSeek's thinking off on purpose (`{\"thinking\": {\"type\": \"disabled\"}}`, commit 1e11e3d4 of 2026-08-20): a thinking model ignores the temperature their repeatable scoring relies on and spends output tokens on reasoning. That is the request bmlib's `think=False` now sends, so `think=` leaves nothing to port; their default is `deepseek-v4-flash`. bmlib has since measured thinking at 72.9% agreement with the experts against 68.1%, at about twice the cost and 9 s a call against 2 (`spikes/deepseek-thinking/FINDINGS.md`): evidence the maintainer has not yet weighed here. The higher `max_tokens` defaults are bmlib's own agents'."
+    },
+    {
+      "id": "bmlib#990",
+      "title": "`bmlib[embed]` needs llama-cpp-python 0.3.37",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "Lite embeds with FastEmbed (desktop) and NLEmbedding (apps)."
+    },
+    {
+      "id": "bmlib#972",
+      "title": "`find_passage` finds a near-verbatim place past any number of verbatim ones it passed over",
+      "python": "ported",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "The desktop takes it by import: `pyproject.toml` requires `bmlib>=0.16.0`, and `gui/text_highlighting.find_passage_in_abstract` reads `match.matched`. It keeps no verdict: the highlight asks again each time it draws. The apps locate no passage."
+    },
+    {
+      "id": "bmlib#958",
+      "title": "The warning for an invalid risk-of-bias judgement reads the same in every run",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's StudyAnalyzer work (appraisal file, rater agreement, RoB 2, PRISMA 2020, evidence weight, the digest its agents read); lite has none of it."
+    },
+    {
+      "id": "bmlib#985",
+      "title": "`LLMChunkProcessor` no longer reads a confidence of `true` as 1.0, nor `false` as 0.0",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's own `LLMChunkProcessor`, which lite does not use. Whether lite's own reply parsers read a JSON `true` as 1.0 was not audited at this sync."
+    },
+    {
+      "id": "bmlib#731",
+      "title": "`chat_json` retries a DeepSeek model's truncated or wrong-shape reply at temperature 0",
+      "python": "equivalent",
+      "swift": "equivalent",
+      "android": "equivalent",
+      "issue": null,
+      "note": "As bmlib#708: no retry in lite depends on the provider or the temperature. The desktop retries an unparseable or wrong-shape reply through `llm_retry(retry_on_json_error=True)` and a cut one with a raised limit (#825, #831); the apps' `ParallelScoringService` retries a parse failure on every provider. Audited at the 0.16.0 sync (2027-01-02) by reading the code."
+    },
+    {
+      "id": "bmlib#944",
+      "title": "The PDF title sampler reads Cyrillic, Greek and Korean titles",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib measurement script or sampler, or a comment/test pin; no library behaviour moves."
+    },
+    {
+      "id": "bmlib:0.15.1-agreement-between-raters",
+      "title": "Agreement between raters",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's StudyAnalyzer work (appraisal file, rater agreement, RoB 2, PRISMA 2020, evidence weight, the digest its agents read); lite has none of it."
+    },
+    {
+      "id": "bmlib:0.15.1-risk-answer-question",
+      "title": "`risk_answer(question)`",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's StudyAnalyzer work (appraisal file, rater agreement, RoB 2, PRISMA 2020, evidence weight, the digest its agents read); lite has none of it."
+    },
+    {
+      "id": "bmlib:0.15.1-bmlib-for-swift-and-android-apps",
+      "title": "bmlib for Swift and Android apps, published with each new version of the Rust crate",
+      "python": "n/a",
+      "swift": "ported",
+      "android": "ported",
+      "issue": null,
+      "note": "This sync's change. The apps take `BmlibSwift-0.7.0.zip` (`Packages/BmlibSwift`, module `Bmlib`) and `bmlib-android-0.7.0.aar` (`app/libs`) from bmlib's v0.16.0 release, committed unedited because neither is on a registry yet, in place of a library and bindings built in this repository; `bmlib-release.yml` compares both with the release's files. The desktop is Python."
+    },
+    {
+      "id": "bmlib#979",
+      "title": "`bmlib[html]` asks for markupever below 1",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "Lite installs no `bmlib[html]` extra."
+    },
+    {
+      "id": "bmlib:0.15.0-cached-full-texts-re-render-and",
+      "title": "Cached full texts re-render, and stored JATS, HTML and PDF canonical texts are stale",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's own cache's `RENDERER_VERSION` and canonical text versions; the desktop versions its cache by `JATS_MARKDOWN_CONVERTER_VERSION` and the apps by their own renderers."
+    },
+    {
+      "id": "bmlib:0.15.0-a-stored-find-passage-verdict-may",
+      "title": "A stored `find_passage` verdict may no longer hold",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "Upgrade note. The desktop takes it by import: `pyproject.toml` requires `bmlib>=0.16.0`, and `gui/text_highlighting.find_passage_in_abstract` reads `match.matched`. It keeps no verdict: the highlight asks again each time it draws. The apps locate no passage."
+    },
+    {
+      "id": "bmlib:0.15.0-europepmc-days-are-fetched-again",
+      "title": "`europepmc` days are fetched again",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's publication sync and store. Lite uses neither: the desktop calls only `ensure_schema()` and the Retraction Watch import, and the apps have no store of bmlib's."
+    },
+    {
+      "id": "bmlib:0.15.0-the-settle-periods-are-bounds-not",
+      "title": "The settle periods are bounds, not measurements",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's publication sync and store. Lite uses neither: the desktop calls only `ensure_schema()` and the Retraction Watch import, and the apps have no store of bmlib's."
+    },
+    {
+      "id": "bmlib:0.15.0-ensure-schema-adds-one-table",
+      "title": "`ensure_schema()` adds one table",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "The desktop's `ensure_schema()` call (`retraction_export.py`) now also creates `publication_record_ids` in its Retraction Watch copy and reads nothing from it; nothing that exists is altered, and the desktop's suite passes on 0.16.0."
+    },
+    {
+      "id": "bmlib#865",
+      "title": "A library record whose installation's label holds U+061C, U+2028 or U+2029 is no longer read",
+      "python": "owed",
+      "swift": "owed",
+      "android": "owed",
+      "issue": "#788",
+      "note": "Decided 2026-11-15: every bmlib-family app uses the shared paper library wherever its platform allows (macOS #788, landed in steps 3a-3d; the desktop #789; Android #790; iOS with #788's code). Comes with the library through the FFI pin (v0.16.0, crate 0.7.0) and, for the desktop, with `bmlib.library` at the 0.16.0 floor; nothing to port by hand. Swift: `LibraryClear` reads the new `bidiControl` problem as leaving every record counted, as bmlib-ffi's `uncounted_record` does."
+    },
+    {
+      "id": "bmlib#957",
+      "title": "The rule-based extractors read a citation mark as a space",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "No lite platform has a rule-based study-type or sample-size extractor (rows bmlib#294 and bmlib#367): the desktop classifies by LLM or by PubMed's publication types. The nearest rule, the trial-title check, bounds its phrases by ASCII letters and digits on all three platforms, so a raised citation digit ends a word there (run on the desktop at this sync: `randomized controlled trial¹² in adults` is a trial)."
+    },
+    {
+      "id": "bmlib:0.15.0-new-stored-formats",
+      "title": "New stored formats",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "Upgrade note on bmlib's own stored values, caches and version constants (`RENDERER_VERSION`, the canonical texts, `bmlib.embed.store`); no lite platform stores them."
+    },
+    {
+      "id": "bmlib#911",
+      "title": "PRISMA's `Judgement` is `PrismaJudgement`, and `bmlib.quality` exports it",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's StudyAnalyzer work (appraisal file, rater agreement, RoB 2, PRISMA 2020, evidence weight, the digest its agents read); lite has none of it."
+    },
+    {
+      "id": "bmlib:0.15.0-the-transparency-agent",
+      "title": "The transparency agent",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "Lite has no LLM transparency agent: `study_transparency_analyzer/` is rule- and API-based (CrossRef, PubMed, ClinicalTrials.gov, patterns over statements)."
+    },
+    {
+      "id": "bmlib#876",
+      "title": "A registry ID is checked against the quote given for it",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "Lite has no LLM transparency agent: `study_transparency_analyzer/` is rule- and API-based (CrossRef, PubMed, ClinicalTrials.gov, patterns over statements)."
+    },
+    {
+      "id": "bmlib:0.15.0-the-registry-id-patterns-widen",
+      "title": "The registry-ID patterns widen",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's `registry_ids` patterns serve its transparency agent. Lite has no registry-ID finder over running text: the desktop takes trial IDs from PubMed's databank links alone (`study_transparency_analyzer.py`), and the apps read an NCT number from the title only (`NCT\\d{8}`, `TransparencyConstants.swift`, `ClinicalTrialPatterns.kt`). Audited at the 0.16.0 sync (2027-01-02) by reading the code."
+    },
+    {
+      "id": "bmlib#908",
+      "title": "IRCT and jRCT IDs, and an ID printed with a space",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's `registry_ids` patterns serve its transparency agent. Lite has no registry-ID finder over running text: the desktop takes trial IDs from PubMed's databank links alone (`study_transparency_analyzer.py`), and the apps read an NCT number from the title only (`NCT\\d{8}`, `TransparencyConstants.swift`, `ClinicalTrialPatterns.kt`). Audited at the 0.16.0 sync (2027-01-02) by reading the code."
+    },
+    {
+      "id": "bmlib#871",
+      "title": "An EU CT number is one ID with and without its fourth group",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's `registry_ids` patterns serve its transparency agent. Lite has no registry-ID finder over running text: the desktop takes trial IDs from PubMed's databank links alone (`study_transparency_analyzer.py`), and the apps read an NCT number from the title only (`NCT\\d{8}`, `TransparencyConstants.swift`, `ClinicalTrialPatterns.kt`). Audited at the 0.16.0 sync (2027-01-02) by reading the code."
+    },
+    {
+      "id": "bmlib#926",
+      "title": "An EU CT number under its own word, and an ID printed with a typographic dash",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's `registry_ids` patterns serve its transparency agent. Lite has no registry-ID finder over running text: the desktop takes trial IDs from PubMed's databank links alone (`study_transparency_analyzer.py`), and the apps read an NCT number from the title only (`NCT\\d{8}`, `TransparencyConstants.swift`, `ClinicalTrialPatterns.kt`). Audited at the 0.16.0 sync (2027-01-02) by reading the code."
+    },
+    {
+      "id": "bmlib#927",
+      "title": "An EU CT number under its own word, and an ID printed with a typographic dash",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's `registry_ids` patterns serve its transparency agent. Lite has no registry-ID finder over running text: the desktop takes trial IDs from PubMed's databank links alone (`study_transparency_analyzer.py`), and the apps read an NCT number from the title only (`NCT\\d{8}`, `TransparencyConstants.swift`, `ClinicalTrialPatterns.kt`). Audited at the 0.16.0 sync (2027-01-02) by reading the code."
+    },
+    {
+      "id": "bmlib#935",
+      "title": "`find_passage` takes a quoted phrase inside a run of Han",
+      "python": "ported",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "The desktop takes it by import: `pyproject.toml` requires `bmlib>=0.16.0`, and `gui/text_highlighting.find_passage_in_abstract` reads `match.matched`. It keeps no verdict: the highlight asks again each time it draws. The apps locate no passage."
+    },
+    {
+      "id": "bmlib:0.15.0-is-industry-funder-is-public",
+      "title": "`is_industry_funder` is public",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "Visibility of a bmlib function lite does not import; the desktop has its own `matches_industry_funder_name`."
+    },
+    {
+      "id": "bmlib:0.15.0-credit-roles-in-the-jats-canonical",
+      "title": "CRediT roles in the JATS canonical text",
+      "python": "owed",
+      "swift": "owed",
+      "android": "owed",
+      "issue": null,
+      "note": "The canonical text and `JATSAuthorInfo.roles` are bmlib's own; no lite reader keeps a contributor's roles. What is owed is the entry's other half, that a `<role>` is no part of a name it sits in (`<collab>WHO<role>Analysis</role></collab>` is `WHO`). In both apps a `<role>` inside a reference's `<collab>` joins that collab's name (`JATSXMLParser.swift`, `JATSXMLParser.kt`; read at the 0.16.0 sync, not run). The desktop prints an `<element-citation>`'s parts run together, the role among them (`ACME CollabSponsorRef titleJ2020`, run at this sync), and prints no collab author at all (bmlib#120)."
+    },
+    {
+      "id": "bmlib:0.15.0-the-retraction-watch-export-in-a",
+      "title": "The Retraction Watch export in a library",
+      "python": "owed",
+      "swift": "owed",
+      "android": "owed",
+      "issue": "#854",
+      "note": "The Retraction Watch copy shared through the paper library is lite #854; each platform still keeps its own copy. The calls are in the FFI pin (v0.16.0) and in `bmlib.library` at the desktop's floor."
+    },
+    {
+      "id": "bmlib:0.15.0-scripts-sample-biorxiv-details-days-py",
+      "title": "`scripts/sample_biorxiv_details_days.py`",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib measurement script or sampler, or a comment/test pin; no library behaviour moves."
+    },
+    {
+      "id": "bmlib:0.15.0-scripts-sample-europepmc-days-py",
+      "title": "`scripts/sample_europepmc_days.py`",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib measurement script or sampler, or a comment/test pin; no library behaviour moves."
+    },
+    {
+      "id": "bmlib:0.15.0-the-appraisal-file",
+      "title": "The appraisal file",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's StudyAnalyzer work (appraisal file, rater agreement, RoB 2, PRISMA 2020, evidence weight, the digest its agents read); lite has none of it."
+    },
+    {
+      "id": "bmlib:0.15.0-allowed-answers-question",
+      "title": "`allowed_answers(question)`",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's StudyAnalyzer work (appraisal file, rater agreement, RoB 2, PRISMA 2020, evidence weight, the digest its agents read); lite has none of it."
+    },
+    {
+      "id": "bmlib:0.15.0-rob-2-a-step-at-a",
+      "title": "RoB 2 a step at a time",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's StudyAnalyzer work (appraisal file, rater agreement, RoB 2, PRISMA 2020, evidence weight, the digest its agents read); lite has none of it."
+    },
+    {
+      "id": "bmlib#816",
+      "title": "The step after `combine_outcome`, and a second look's retry info",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's StudyAnalyzer work (appraisal file, rater agreement, RoB 2, PRISMA 2020, evidence weight, the digest its agents read); lite has none of it."
+    },
+    {
+      "id": "bmlib:0.15.0-an-omlx-provider",
+      "title": "An `omlx` provider",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "Lite has no oMLX provider: the desktop has Anthropic and Ollama, the apps their hosted providers, Ollama and a custom endpoint."
+    },
+    {
+      "id": "bmlib:0.15.0-a-prisma-2020-reporting-agent",
+      "title": "A PRISMA 2020 reporting agent",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's StudyAnalyzer work (appraisal file, rater agreement, RoB 2, PRISMA 2020, evidence weight, the digest its agents read); lite has none of it."
+    },
+    {
+      "id": "bmlib#762",
+      "title": "A JATS document is read in the six encodings expat knows itself, as the Rust port reads it",
+      "python": "equivalent",
+      "swift": "equivalent",
+      "android": "owed",
+      "issue": null,
+      "note": "Audited at the 0.16.0 sync (2027-01-02) by reading the code. bmlib's defect was Python's expat reading about fifty encodings where Rust read six. The desktop hands its parser a `str`, so a declaration is never consulted: Europe PMC's body is decoded by requests (the HTTP header's charset, else its guess), the bucket's strictly as UTF-8. Swift hands Foundation's `XMLParser` the bytes, which follows the declaration (which encodings it accepts was not run); `BmlibJATSAdapter` and the macOS library read now pass bytes to bmlib's `parseJatsBytes`, so they read exactly bmlib's six. Owed on Android: `JATSXMLParser.kt` always decodes as UTF-8 and replaces what is malformed, so an ISO-8859-1 article from Europe PMC would read with replacement characters where bmlib reads it. All three refuse a bucket body that is not UTF-8. bmlib found no article outside its six in about 100,000."
+    },
+    {
+      "id": "bmlib#971",
+      "title": "`find_passage` looks past an opening article the window left out",
+      "python": "ported",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "The desktop takes it by import: `pyproject.toml` requires `bmlib>=0.16.0`, and `gui/text_highlighting.find_passage_in_abstract` reads `match.matched`. It keeps no verdict: the highlight asks again each time it draws. The apps locate no passage."
+    },
+    {
+      "id": "bmlib#968",
+      "title": "`find_passage` looks for a near-verbatim place when every verbatim one is passed over",
+      "python": "ported",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "The desktop takes it by import: `pyproject.toml` requires `bmlib>=0.16.0`, and `gui/text_highlighting.find_passage_in_abstract` reads `match.matched`. It keeps no verdict: the highlight asks again each time it draws. The apps locate no passage."
+    },
+    {
+      "id": "bmlib#960",
+      "title": "RoB 2 D5: `found: false` beside a quote that is in the paper is asked for again",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's StudyAnalyzer work (appraisal file, rater agreement, RoB 2, PRISMA 2020, evidence weight, the digest its agents read); lite has none of it."
+    },
+    {
+      "id": "bmlib#963",
+      "title": "Rust: a stop that only the chat or the condenser holds ends the run",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's StudyAnalyzer work (appraisal file, rater agreement, RoB 2, PRISMA 2020, evidence weight, the digest its agents read); lite has none of it."
+    },
+    {
+      "id": "bmlib#956",
+      "title": "RoB 2 D5: a quote the second look lost is kept, with its reason",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's StudyAnalyzer work (appraisal file, rater agreement, RoB 2, PRISMA 2020, evidence weight, the digest its agents read); lite has none of it."
+    },
+    {
+      "id": "bmlib#952",
+      "title": "An exponent is no longer run into its number",
+      "python": "equivalent",
+      "swift": "owed",
+      "android": "owed",
+      "issue": "#862",
+      "note": "The desktop never ran an exponent into its number: `jats_markdown` prints `10^3^`, `Ca^2+^` and `H_2_O` (its own marks, not bmlib's characters). Both apps print `10<sup>3</sup>` as `103` (lite #862): `sup` and `sub` are merged unmarked into the text around them. Since the FFI pin moved to v0.16.0 the apps' bmlib parity tests compare with script characters made plain, and fail by themselves once #862 lands."
+    },
+    {
+      "id": "bmlib#954",
+      "title": "`find_passage` lets a quote leave out a superscript citation mark",
+      "python": "ported",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "The desktop takes it by import: `pyproject.toml` requires `bmlib>=0.16.0`, and `gui/text_highlighting.find_passage_in_abstract` reads `match.matched`. It keeps no verdict: the highlight asks again each time it draws. The apps locate no passage."
+    },
+    {
+      "id": "bmlib#528",
+      "title": "`find_passage` rejects a quote that runs an exponent into its number",
+      "python": "ported",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "The desktop takes it by import: `pyproject.toml` requires `bmlib>=0.16.0`, and `gui/text_highlighting.find_passage_in_abstract` reads `match.matched`. It keeps no verdict: the highlight asks again each time it draws. The apps locate no passage."
+    },
+    {
+      "id": "bmlib#950",
+      "title": "`find_passage` rejects a quote that starts just past a negation and reads as a whole sentence",
+      "python": "ported",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "The desktop takes it by import: `pyproject.toml` requires `bmlib>=0.16.0`, and `gui/text_highlighting.find_passage_in_abstract` reads `match.matched`. It keeps no verdict: the highlight asks again each time it draws. The apps locate no passage."
+    },
+    {
+      "id": "bmlib#946",
+      "title": "`find_passage` locates a near-verbatim quote in a script written without spaces",
+      "python": "ported",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "The desktop takes it by import: `pyproject.toml` requires `bmlib>=0.16.0`, and `gui/text_highlighting.find_passage_in_abstract` reads `match.matched`. It keeps no verdict: the highlight asks again each time it draws. The apps locate no passage."
+    },
+    {
+      "id": "bmlib#651",
+      "title": "`find_passage` rejects a word replaced at the quote's very start or end",
+      "python": "ported",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "The desktop takes it by import: `pyproject.toml` requires `bmlib>=0.16.0`, and `gui/text_highlighting.find_passage_in_abstract` reads `match.matched`. It keeps no verdict: the highlight asks again each time it draws. The apps locate no passage."
+    },
+    {
+      "id": "bmlib#940",
+      "title": "A PDF title in Cyrillic, Greek or Korean is read",
+      "python": "equivalent",
+      "swift": "equivalent",
+      "android": "equivalent",
+      "issue": null,
+      "note": "Lite's title check is its own rule (#532, #546; `to_bmlib` `lite:pdf-title-check`) and never had the defect: a word is a run of Unicode letters and numbers on all three platforms, and the shared contract (`fulltext_parity/pdf_title_check.json`) pins a Greek and a Cyrillic title. Run on the desktop at this sync: Russian, Greek and Korean titles wrapped over lines match; the apps were read, not run."
+    },
+    {
+      "id": "bmlib#861",
+      "title": "A `<role>` is read as a name is",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's `JATSAuthorInfo.roles`; no lite reader keeps a contributor's roles. A `<role>` inside a `<contrib>` is dropped cleanly on all three (run on the desktop at the 0.16.0 sync; read in the apps). A `<role>` inside a `<collab>` is the owed row of the CRediT roles entry."
+    },
+    {
+      "id": "bmlib#931",
+      "title": "A PDF title in a script without spaces is read",
+      "python": "owed",
+      "swift": "owed",
+      "android": "owed",
+      "issue": null,
+      "note": "Lite's title check is its own rule (`to_bmlib` `lite:pdf-title-check`) and a title in Han or kana is not always refused, as bmlib's was. But a run of Han is one word on all three platforms (`fulltext_parity/pdf_title_check.json`), so a one-word title must stand on the page as the identical run, or be 20 characters or longer. Run on the desktop at this sync: the 14-character title `高血压患者运动干预的疗效观察` matches on one line and is a mismatch when the page wraps it after the ninth character, so the right PDF is set aside. bmlib's fix, each such character a word, would be a change to the shared contract. The apps were read, not run."
+    },
+    {
+      "id": "bmlib#932",
+      "title": "Section headings in ten other languages",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "No platform here segments a PDF into sections: the desktop's `statement_headings.segment_unmarked_end_matter` is a stub (#430) and the apps read the page text whole; the segmenter itself is the owed row `bmlib:0.8.0-pdf-section-segmentation`."
+    },
+    {
+      "id": "bmlib#913",
+      "title": "Every exception bmlib defines can be pickled",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "Python only; it reaches the desktop by import at the 0.16.0 floor, and nothing in `src/` pickles an exception (no `pickle` in the package)."
+    },
+    {
+      "id": "bmlib#922",
+      "title": "What a caller's condenser returns is checked as the default's is",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's StudyAnalyzer work (appraisal file, rater agreement, RoB 2, PRISMA 2020, evidence weight, the digest its agents read); lite has none of it."
+    },
+    {
+      "id": "bmlib#907",
+      "title": "An appraisal file is read in time and memory that grow with its size",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's StudyAnalyzer work (appraisal file, rater agreement, RoB 2, PRISMA 2020, evidence weight, the digest its agents read); lite has none of it."
+    },
+    {
+      "id": "bmlib#892",
+      "title": "An oversized item cut at a sentence break is no longer skipped",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's `context_processor`, which lite does not use; the desktop's windows are `chunking.analysis_windows`, which cut by size and skip nothing."
+    },
+    {
+      "id": "bmlib#858",
+      "title": "A `europepmc` record that starts matching after its day settled is fetched",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's publication sync and store. Lite uses neither: the desktop calls only `ensure_schema()` and the Retraction Watch import, and the apps have no store of bmlib's."
+    },
+    {
+      "id": "bmlib#885",
+      "title": "A cell that spans rows is read",
+      "python": "owed",
+      "swift": "owed",
+      "android": "owed",
+      "issue": "#162",
+      "note": "The desktop renders a table as its caption only (lite #861), so it reads no cell. Neither app reads `rowspan` (lite #162; only `colspan`): the row under a spanning cell is padded on the right, so its cells stand one column to the left. Audited at the 0.16.0 sync (2027-01-02) by reading the code."
+    },
+    {
+      "id": "bmlib#883",
+      "title": "Many markers in one `<aff>` no longer slow the JATS reader to a crawl",
+      "python": "equivalent",
+      "swift": "equivalent",
+      "android": "equivalent",
+      "issue": null,
+      "note": "bmlib's cost was its own: every `<sup>` re-read the affiliation's whole segment. The desktop reads a tree and the apps read no affiliation text, so none has the pass. Audited at the 0.16.0 sync (2027-01-02) by reading the code; nothing was timed."
+    },
+    {
+      "id": "bmlib#879",
+      "title": "Many empty elements in one paragraph no longer slow the JATS reader to a crawl",
+      "python": "equivalent",
+      "swift": "owed",
+      "android": "owed",
+      "issue": null,
+      "note": "Audited at the 0.16.0 sync (2027-01-02) by reading the code; nothing was timed. The desktop reads a tree: an empty element costs nothing beyond itself. Both apps have a comparable cost: every end tag trims and normalises `elementText`, which for an element without its own buffer (`break`, `td`, `tr`) is the enclosing buffer whole, and that buffer is never emptied, so each such tag costs in proportion to the text gathered so far (`JATSXMLParser.swift`, `JATSXMLParser.kt`). Android also copies the whole buffer on every text event (`textStack.last() + text`)."
+    },
+    {
+      "id": "bmlib#898",
+      "title": "A record a peer has just replaced is read, not called unreadable",
+      "python": "owed",
+      "swift": "owed",
+      "android": "owed",
+      "issue": "#788",
+      "note": "Decided 2026-11-15: every bmlib-family app uses the shared paper library wherever its platform allows (macOS #788, landed in steps 3a-3d; the desktop #789; Android #790; iOS with #788's code). Comes with the library through the FFI pin (v0.16.0, crate 0.7.0) and, for the desktop, with `bmlib.library` at the 0.16.0 floor; nothing to port by hand."
+    },
+    {
+      "id": "bmlib#896",
+      "title": "A caller driving the evidence steps itself can ask whether the design is covered",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's StudyAnalyzer work (appraisal file, rater agreement, RoB 2, PRISMA 2020, evidence weight, the digest its agents read); lite has none of it."
+    },
+    {
+      "id": "bmlib#872",
+      "title": "A registry ID the model names in two spellings is one entry",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "Lite has no LLM transparency agent: `study_transparency_analyzer/` is rule- and API-based (CrossRef, PubMed, ClinicalTrials.gov, patterns over statements)."
+    },
+    {
+      "id": "bmlib#867",
+      "title": "Three printed forms of a registry ID are read",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's `registry_ids` patterns serve its transparency agent. Lite has no registry-ID finder over running text: the desktop takes trial IDs from PubMed's databank links alone (`study_transparency_analyzer.py`), and the apps read an NCT number from the title only (`NCT\\d{8}`, `TransparencyConstants.swift`, `ClinicalTrialPatterns.kt`). Audited at the 0.16.0 sync (2027-01-02) by reading the code."
+    },
+    {
+      "id": "bmlib#869",
+      "title": "Three printed forms of a registry ID are read",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's `registry_ids` patterns serve its transparency agent. Lite has no registry-ID finder over running text: the desktop takes trial IDs from PubMed's databank links alone (`study_transparency_analyzer.py`), and the apps read an NCT number from the title only (`NCT\\d{8}`, `TransparencyConstants.swift`, `ClinicalTrialPatterns.kt`). Audited at the 0.16.0 sync (2027-01-02) by reading the code."
+    },
+    {
+      "id": "bmlib#860",
+      "title": "A registry ID is not cut out of a longer number or path",
+      "python": "n/a",
+      "swift": "equivalent",
+      "android": "equivalent",
+      "issue": null,
+      "note": "The desktop has no registry-ID pattern (its trial IDs come from PubMed's databank links). The apps' one pattern, an NCT number in the title, already ends `(?!\\d)` and begins `(?<![A-Za-z0-9])`, so `NCT123456789` gives no ID (`TransparencyConstants.swift`, `ClinicalTrialPatterns.kt`). Audited at the 0.16.0 sync (2027-01-02) by reading the code."
+    },
+    {
+      "id": "bmlib#857",
+      "title": "Removing a folder that sits at a source file's name is an `Io` error, not `ReadOnly`",
+      "python": "owed",
+      "swift": "owed",
+      "android": "owed",
+      "issue": "#788",
+      "note": "Decided 2026-11-15: every bmlib-family app uses the shared paper library wherever its platform allows (macOS #788, landed in steps 3a-3d; the desktop #789; Android #790; iOS with #788's code). Comes with the library through the FFI pin (v0.16.0, crate 0.7.0) and, for the desktop, with `bmlib.library` at the 0.16.0 floor; nothing to port by hand. Rust only."
+    },
+    {
+      "id": "bmlib#901",
+      "title": "`release` no longer rewrites a record through a linked `records/`",
+      "python": "owed",
+      "swift": "owed",
+      "android": "owed",
+      "issue": "#788",
+      "note": "Decided 2026-11-15: every bmlib-family app uses the shared paper library wherever its platform allows (macOS #788, landed in steps 3a-3d; the desktop #789; Android #790; iOS with #788's code). Comes with the library through the FFI pin (v0.16.0, crate 0.7.0) and, for the desktop, with `bmlib.library` at the 0.16.0 floor; nothing to port by hand."
+    },
+    {
+      "id": "bmlib#855",
+      "title": "A folder inside a paper folder is reported",
+      "python": "owed",
+      "swift": "owed",
+      "android": "owed",
+      "issue": "#788",
+      "note": "Decided 2026-11-15: every bmlib-family app uses the shared paper library wherever its platform allows (macOS #788, landed in steps 3a-3d; the desktop #789; Android #790; iOS with #788's code). Comes with the library through the FFI pin (v0.16.0, crate 0.7.0) and, for the desktop, with `bmlib.library` at the 0.16.0 floor; nothing to port by hand. Swift: `LibraryClear` reads the new `strayFolder` problem as leaving every record counted."
+    },
+    {
+      "id": "bmlib#910",
+      "title": "One unreadable PRISMA judgement no longer discards its part, and a quote too short to back a claim is not searched",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's StudyAnalyzer work (appraisal file, rater agreement, RoB 2, PRISMA 2020, evidence weight, the digest its agents read); lite has none of it."
+    },
+    {
+      "id": "bmlib:0.15.0-in-a-script-written-without-spaces",
+      "title": "In a script written without spaces, each character is a word",
+      "python": "ported",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "Its `find_passage` half reaches the desktop by import at the 0.16.0 floor; `quote_is_too_short`, `count_words` and the ellipsis rule serve bmlib's agents, which lite does not use. The apps locate no passage."
+    },
+    {
+      "id": "bmlib#906",
+      "title": "A digest that lost part of the paper is refused by the agents that cannot say so",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's StudyAnalyzer work (appraisal file, rater agreement, RoB 2, PRISMA 2020, evidence weight, the digest its agents read); lite has none of it."
+    },
+    {
+      "id": "bmlib#909",
+      "title": "A transparency re-check that finds nothing reads `not_reported`",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "Lite has no LLM transparency agent: `study_transparency_analyzer/` is rule- and API-based (CrossRef, PubMed, ClinicalTrials.gov, patterns over statements)."
+    },
+    {
+      "id": "bmlib#902",
+      "title": "`remove_unused` refuses a copy to keep that is not what it says",
+      "python": "owed",
+      "swift": "owed",
+      "android": "owed",
+      "issue": "#854",
+      "note": "The Retraction Watch copy shared through the paper library is lite #854; each platform still keeps its own copy. The calls are in the FFI pin (v0.16.0) and in `bmlib.library` at the desktop's floor."
+    },
+    {
+      "id": "bmlib#778",
+      "title": "A scan no longer lists a file `read` refuses",
+      "python": "owed",
+      "swift": "owed",
+      "android": "owed",
+      "issue": "#788",
+      "note": "Decided 2026-11-15: every bmlib-family app uses the shared paper library wherever its platform allows (macOS #788, landed in steps 3a-3d; the desktop #789; Android #790; iOS with #788's code). Comes with the library through the FFI pin (v0.16.0, crate 0.7.0) and, for the desktop, with `bmlib.library` at the 0.16.0 floor; nothing to port by hand."
+    },
+    {
+      "id": "bmlib#849",
+      "title": "A library save beside a JATS in an encoding bmlib does not read fails closed",
+      "python": "owed",
+      "swift": "owed",
+      "android": "owed",
+      "issue": "#788",
+      "note": "Decided 2026-11-15: every bmlib-family app uses the shared paper library wherever its platform allows (macOS #788, landed in steps 3a-3d; the desktop #789; Android #790; iOS with #788's code). Comes with the library through the FFI pin (v0.16.0, crate 0.7.0) and, for the desktop, with `bmlib.library` at the 0.16.0 floor; nothing to port by hand. A known limit on macOS: bmlib refuses such a save with `Io`, which `LibrarySource` reads as a library that cannot be reached, so the app keeps a waiting copy that can never move in. bmlib found no such article in about 100,000."
+    },
+    {
+      "id": "bmlib#843",
+      "title": "A bioRxiv/medRxiv `total` is read as the Rust port reads it",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's publication sync and store. Lite uses neither: the desktop calls only `ensure_schema()` and the Retraction Watch import, and the apps have no store of bmlib's."
+    },
+    {
+      "id": "bmlib#844",
+      "title": "The day samplers lose no count or snapshot they could keep",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib measurement script or sampler, or a comment/test pin; no library behaviour moves."
+    },
+    {
+      "id": "bmlib#792",
+      "title": "A Europe PMC record is fetched on the day its full text arrives",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's publication sync and store. Lite uses neither: the desktop calls only `ensure_schema()` and the Retraction Watch import, and the apps have no store of bmlib's."
+    },
+    {
+      "id": "bmlib#793",
+      "title": "A changed Europe PMC query fetches its days again",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's publication sync and store. Lite uses neither: the desktop calls only `ensure_schema()` and the Retraction Watch import, and the apps have no store of bmlib's."
+    },
+    {
+      "id": "bmlib#824",
+      "title": "A record linking two papers' rows no longer gives its grants, affiliations and full-text URLs to whichever is the DOI row",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's publication sync and store. Lite uses neither: the desktop calls only `ensure_schema()` and the Retraction Watch import, and the apps have no store of bmlib's."
+    },
+    {
+      "id": "bmlib#806",
+      "title": "A record whose DOI (or PMID) finds a row holding a different PMID (or DOI) is no longer merged into it",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's publication sync and store. Lite uses neither: the desktop calls only `ensure_schema()` and the Retraction Watch import, and the apps have no store of bmlib's."
+    },
+    {
+      "id": "bmlib#888",
+      "title": "A record kept apart no longer puts its title on another paper's row, and its caller can find the row it wrote",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's publication sync and store. Lite uses neither: the desktop calls only `ensure_schema()` and the Retraction Watch import, and the apps have no store of bmlib's."
+    },
+    {
+      "id": "bmlib#813",
+      "title": "A stored evidence weight's ladders are rebuilt as it is read",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's StudyAnalyzer work (appraisal file, rater agreement, RoB 2, PRISMA 2020, evidence weight, the digest its agents read); lite has none of it."
+    },
+    {
+      "id": "bmlib#803",
+      "title": "A record whose DOI and PMID name two stored papers no longer merges one into the other",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's publication sync and store. Lite uses neither: the desktop calls only `ensure_schema()` and the Retraction Watch import, and the apps have no store of bmlib's."
+    },
+    {
+      "id": "bmlib#794",
+      "title": "A record with neither DOI nor PMID is stored once, not again on every re-fetch",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's publication sync and store. Lite uses neither: the desktop calls only `ensure_schema()` and the Retraction Watch import, and the apps have no store of bmlib's."
+    },
+    {
+      "id": "bmlib:0.15.0-the-overview-documents-caught-up-with",
+      "title": "The overview documents caught up with `main`",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib documentation; no library behaviour moves."
+    },
+    {
+      "id": "bmlib#833",
+      "title": "A completed `europepmc` day is not yet whole, measured",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib documentation; no library behaviour moves."
+    },
+    {
+      "id": "bmlib#811",
+      "title": "The unattended evidence weight is in both quality manuals",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib documentation; no library behaviour moves."
+    },
+    {
+      "id": "bmlib:0.15.0-the-prisma-2020-agent-is-in",
+      "title": "The PRISMA 2020 agent is in both quality manuals",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib documentation; no library behaviour moves."
+    },
+    {
+      "id": "bmlib:0.15.0-the-omlx-provider-is-in-the",
+      "title": "The `omlx` provider is in the manuals and the README",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib documentation; no library behaviour moves."
+    },
+    {
+      "id": "bmlib:0.14.0-nothing-a-0-13-0-caller",
+      "title": "Nothing a 0.13.0 caller stored goes stale",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "Upgrade note on bmlib's own stored values, caches and version constants (`RENDERER_VERSION`, the canonical texts, `bmlib.embed.store`); no lite platform stores them."
+    },
+    {
+      "id": "bmlib:0.14.0-a-re-fetch-labels-biorxiv-and",
+      "title": "A re-fetch labels bioRxiv and medRxiv full-text sources with their version",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's publication sync and store. Lite uses neither: the desktop calls only `ensure_schema()` and the Retraction Watch import, and the apps have no store of bmlib's."
+    },
+    {
+      "id": "bmlib:0.14.0-a-default-sync-stores-more",
+      "title": "A default `sync()` stores more",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's publication sync and store. Lite uses neither: the desktop calls only `ensure_schema()` and the Retraction Watch import, and the apps have no store of bmlib's."
+    },
+    {
+      "id": "bmlib:0.14.0-new-stored-formats",
+      "title": "New stored formats",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "Upgrade note on bmlib's own stored values, caches and version constants (`RENDERER_VERSION`, the canonical texts, `bmlib.embed.store`); no lite platform stores them."
+    },
+    {
+      "id": "bmlib:0.14.0-all-sources-lists-europepmc",
+      "title": "`ALL_SOURCES` lists `europepmc`",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's publication sync and store. Lite uses neither: the desktop calls only `ensure_schema()` and the Retraction Watch import, and the apps have no store of bmlib's."
+    },
+    {
+      "id": "bmlib#795",
+      "title": "A count the delivery contradicts fails the day",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's publication sync and store. Lite uses neither: the desktop calls only `ensure_schema()` and the Retraction Watch import, and the apps have no store of bmlib's."
+    },
+    {
+      "id": "bmlib:0.14.0-a-europepmc-day-by-day-sync",
+      "title": "A `europepmc` day-by-day sync source",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's publication sync and store. Lite uses neither: the desktop calls only `ensure_schema()` and the Retraction Watch import, and the apps have no store of bmlib's."
+    },
+    {
+      "id": "bmlib:0.14.0-sourcedescriptor-opt-in",
+      "title": "`SourceDescriptor.opt_in`",
+      "python": "n/a",
+      "swift": "n/a",
+      "android": "n/a",
+      "issue": null,
+      "note": "bmlib's publication sync and store. Lite uses neither: the desktop calls only `ensure_schema()` and the Retraction Watch import, and the apps have no store of bmlib's."
+    },
+    {
+      "id": "bmlib#765",
+      "title": "bmlib-ffi runs the library fixture's `save_scenarios`, `component` and `special_entries`",
+      "python": "owed",
+      "swift": "owed",
+      "android": "owed",
+      "issue": "#788",
+      "note": "Decided 2026-11-15: every bmlib-family app uses the shared paper library wherever its platform allows (macOS #788, landed in steps 3a-3d; the desktop #789; Android #790; iOS with #788's code). Comes with the library through the FFI pin (v0.16.0, crate 0.7.0) and, for the desktop, with `bmlib.library` at the 0.16.0 floor; nothing to port by hand. Tests only."
+    },
+    {
+      "id": "bmlib#796",
+      "title": "A file name that is not UTF-8 is a problem, not a listed file",
+      "python": "owed",
+      "swift": "owed",
+      "android": "owed",
+      "issue": "#788",
+      "note": "Decided 2026-11-15: every bmlib-family app uses the shared paper library wherever its platform allows (macOS #788, landed in steps 3a-3d; the desktop #789; Android #790; iOS with #788's code). Comes with the library through the FFI pin (v0.16.0, crate 0.7.0) and, for the desktop, with `bmlib.library` at the 0.16.0 floor; nothing to port by hand. Swift: `LibraryClear` reads the new `undecodableName` problem as leaving every record counted."
+    },
+    {
+      "id": "bmlib#789",
+      "title": "A paper folder bmlib cannot name is reported",
+      "python": "owed",
+      "swift": "owed",
+      "android": "owed",
+      "issue": "#788",
+      "note": "Decided 2026-11-15: every bmlib-family app uses the shared paper library wherever its platform allows (macOS #788, landed in steps 3a-3d; the desktop #789; Android #790; iOS with #788's code). Comes with the library through the FFI pin (v0.16.0, crate 0.7.0) and, for the desktop, with `bmlib.library` at the 0.16.0 floor; nothing to port by hand. Swift: `LibraryClear` reads the new `badFolderName` problem as leaving every record counted."
     }
   ],
   "to_bmlib": [

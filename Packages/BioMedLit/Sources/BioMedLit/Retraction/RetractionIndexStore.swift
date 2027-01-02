@@ -15,14 +15,14 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import Foundation
-import BmlibCore
+import Bmlib
 
 /// What a refresh of the stored index did.
 public enum RetractionIndexRefresh: Equatable, Sendable {
     /// The stored index is current; nothing was downloaded.
     case fresh
     /// A new index was built and stored.
-    case refreshed(noticeCount: UInt64)
+    case refreshed(noticeCount: Int64)
     /// The export itself was refused (bmlib could not build it, or it shrank)
     /// and is not downloaded again for a day; the previous file is kept.
     /// The text is for the log: it is this library's, never the provider's.
@@ -248,7 +248,7 @@ public actor RetractionIndexStore {
 
     /// Download and build the export, storing it unless it shrank below
     /// `storedNotices` (the stored index's count, if any).
-    private func download(now: Date, storedNotices: UInt64?) async -> RetractionIndexRefresh {
+    private func download(now: Date, storedNotices: Int64?) async -> RetractionIndexRefresh {
         var components = URLComponents(string: BioMedLitConstants.retractionWatchExportURL)
         components?.queryItems = [URLQueryItem(name: "mailto", value: email)]
         guard let url = components?.url else { return .failed(.requestFailed) }

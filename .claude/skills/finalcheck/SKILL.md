@@ -40,9 +40,9 @@ with `gh pr view --json number,url,headRefOid`. If there is none, stop and tell 
      - `xcodebuild (macOS app)` → in `ios/MedicalFactChecker`: `xcodebuild build -project MedicalFactChecker.xcodeproj
        -scheme MedicalFactChecker -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO`
      - `Package refs stay in-repo, scheme stays shared` → `python3 .github/scripts/xcode_project_guards.py`
-     - `Rebuild from the pin and compare` (`bmlib-xcframework.yml`) → read the workflow's header first. The
-       committed xcframework must be that job's own build, so re-pin from its artifact as the header says.
-       Never rebuild it locally and commit the result.
+     - `The committed files are the pinned release's` (`bmlib-release.yml`) → read the workflow's header first.
+       `Packages/BmlibSwift` and the Android `.aar` must be the pinned bmlib release's files, unedited, so re-pin
+       from the release as the header says. Never rebuild or edit them locally and commit the result.
      - CodeQL → read the alert (`gh api repos/hherb/bmlibrarian_lite/code-scanning/alerts`) and fix the code.
      - a workflow file changed → `actionlint`
 

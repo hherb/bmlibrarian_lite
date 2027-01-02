@@ -29,7 +29,7 @@ its slice has landed; add a new section when handing off new work.
 allows; #788 macOS, #789 desktop, #790 Android; design: StudyAnalyzer's
 `2026-11-13-shared-paper-library-design.md` §5.3; one plan per step in
 `docs/superpowers/plans/2026-11-1[56]-library-3*`). **macOS 3a–3d landed**
-(PRs #787, #793, #804, #805). FFI at bmlib `747e7a80`. BioMedLit
+(PRs #787, #793, #804, #805). FFI at bmlib v0.16.0 (crate 0.7.0). BioMedLit
 `Library/` (CLAUDE.md lists the types; each step's plan has the detail). The
 rules that bind: a library failure never stops a fetch; a source that cannot
 be saved waits in the app's cache (`libraryWaiting`) and moves in whenever a
@@ -46,10 +46,9 @@ others may, when a record could not be read).
   seam in bmlib (`library/files.rs`, plus `open.rs`'s one `root.exists()`)
   with a Kotlin `DocumentsContract` implementation through UniFFI. That is
   bmlib work first, and it waits on the maintainer's decisions (the spike's
-  four, record replacement first). Still unmeasured: other providers, scan
-  speed, a real phone.
-- **The desktop (#789) is unblocked**: bmlib 0.15.1 on PyPI carries
-  `bmlib.library`. Raise the desktop's floor (0.13.0) with the next bmlib sync.
+  four, record replacement first). Unmeasured: other providers, scan speed,
+  a real phone.
+- **The desktop (#789) is unblocked**: its floor (0.16.0) has `bmlib.library`.
 - **Owed by the maintainer: the sandboxed click-throughs**: 3a's (plan Task 4
   Step 5), 3b's (plan; also: does a hanging iCloud dataless read block the
   service actor's fetches?), 3c's (plan Task 4 Step 3), 3d's (plan *Owed*).
@@ -92,8 +91,8 @@ scored paper with no snapshot row (#657, #684, #685). Not in that file:
   warnings and a paper's own label still decide; `paperKey` and `isReusable`
   call bmlib, so keep them inside a `LinkageError` guard. **The FFI suites
   need `BMLIB_DIR`** (a bmlib worktree at the pin, `git -C ~/src/bmlib
-  worktree add --detach <dir> 747e7a80`); without it they skip locally, and
-  CI fails if they skip.
+  worktree add --detach <dir> v0.16.0`; Gradle builds the host library from
+  it); without it they skip locally, and CI fails if they skip.
 - **A ViewModel test mocks the workflow: every new workflow `StateFlow` must
   be stubbed in the three `FactCheckViewModel*Test`s**, or the unstubbed
   `collect` leaks a `KotlinNothingValueException` into a later suite (it
@@ -106,7 +105,7 @@ scored paper with no snapshot row (#657, #684, #685). Not in that file:
   `OkHttpClient.executeCancellably` (`util/CancellableCall.kt`), never a bare
   `execute()` (the one left, `RetractionIndexStore`'s export refresh, runs in
   the service's own scope, not a run's).
-- The desktop takes bmlib from PyPI (`>=0.13.0`, never a git pin). Apple: the
+- The desktop takes bmlib from PyPI (`>=0.16.0`, never a git pin). Apple: the
   snapshot is the run's record, never rewritten; checks are per paper in
   `RetractionCheckRecord` (no unique constraint under CloudKit, so readers
   merge duplicates).
@@ -209,14 +208,15 @@ have landed):
   text yields passages (`citation_reads`). **Every LLM text path map-reduces
   over `chunking.analysis_windows`** (16,000-char windows, 250 overlap, **one
   window failing fails the paper**, never `text[:N]`).
-- **bmlib: the FFI pin and the port set** (#583). The pin names bmlib `main`
-  (`747e7a80`); `android-tests.yml` fails if an FFI test skips or the contract
-  copy drifts; **the committed xcframework is `bmlib-xcframework.yml`'s own
-  build**. **`doc/cross_platform/bmlib_sync/ledger.json` records every bmlib
-  change per platform**: a sync bumps `bmlib_commit` and triages every id
-  `scripts/check_bmlib_ledger.py --bmlib ~/src/bmlib` lists (the weekly
-  `bmlib drift` workflow fails until then). An unreadable score is a parse
-  failure, never 3 (`score_values.json`). Open: #573–#581, #585, #587.
+- **bmlib: the FFI pin and the port set** (#583). The pin names a bmlib
+  release (`v0.16.0`, crate 0.7.0): **`Packages/BmlibSwift` and the Android
+  `.aar` are its files, unedited** (`bmlib-release.yml` compares them);
+  `android-tests.yml` fails if an FFI test skips or the contract copy drifts.
+  **`doc/cross_platform/bmlib_sync/ledger.json` records every bmlib change per
+  platform**: a sync bumps `bmlib_commit` and triages every id the checker
+  lists (`scripts/check_bmlib_ledger.py --bmlib ~/src/bmlib`; weekly `bmlib
+  drift` fails until then). An unreadable score is a parse failure, never 3
+  (`score_values.json`). Open: #573–#581, #585, #587.
 - **Transparency, compressed** (PRs #358–#419): every no-full-text rating
   says "Limited certainty because of lack of full text access". **Score =
   clamped sum of `score_components`; High iff `high_risk_triggers` is
@@ -289,7 +289,8 @@ Open issues by family; each issue carries the detail. None blocks another.
   caption only, so no model sees a table's numbers (the largest of these),
   **#862** the apps read 10⁵ as 105, **#162** the apps never read `rowspan`.
   **#854** share the Retraction Watch copy through the paper library.
-- **The next bmlib sync** (to 0.15.1): 72 issues, 32 unnumbered entries.
+- **Owed from the 0.16.0 sync (ledger rows, not lodged):** the apps' OpenAI
+  request and model list (bmlib#999; `gpt-4o` ends 2027-01-14), prices (bmlib#996).
 - **From the bmlib syncs.** PR #757's issues are fixed and unreleased (a
   0.6.1 is the maintainer's call; PRs #765–#767, #771, #774, #775). Still
   deferred: #768, #769 (apps' Ollama), #770 (prompts ask for null), #773
@@ -312,8 +313,7 @@ Open issues by family; each issue carries the detail. None blocks another.
   simulator shows the crash).
 - **bmlib port plan** (`doc/plans/2026-10-17-port-bmlib-advances.md`):
   Phases 3–6, each needing its own plan first (Phase 4 as adapter work over
-  the Rust parser). bmlib audit leftovers: **#571**, **#573**–**#581**,
-  **#585**.
+  the Rust parser). bmlib audit leftovers: #571, #573–#581, #585.
 - **#545** sweep the PDF library for other articles' PDFs (CLI, maintainer's
   call); **#547** keep a set-aside PDF from the GUI; **#563** (PR #562's,
   checked downloads); **#543**, **#556**–**#558** (#546's).

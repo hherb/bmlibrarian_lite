@@ -229,7 +229,7 @@ paper with its `retraction_status`.
 ## iOS/macOS
 
 The apps share bmlib's rule, Crossref parsing and export index through
-BioMedLit; the app never imports `BmlibCore`.
+BioMedLit; the app never imports `Bmlib`.
 
 - `Packages/BioMedLit/Sources/BioMedLit/Retraction/`: `RetractionCrossrefLookup`
   (Crossref over a URLSession), `RetractionIndexStore` (the export as bmlib's

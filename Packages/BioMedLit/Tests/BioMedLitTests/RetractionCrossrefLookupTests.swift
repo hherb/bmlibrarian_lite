@@ -15,7 +15,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import XCTest
-import BmlibCore
+import Bmlib
 @testable import BioMedLit
 
 /// Crossref retraction lookups over a stubbed transport: a failed batch leaves

@@ -2,10 +2,10 @@
 """Compute (or check) the tree hash of a committed xcframework.
 
 ``Packages/BioMedLit/Frameworks/BmlibFFI.pin.json`` records ``treeSha256``,
-one SHA-256 over every file in ``BmlibFFI.xcframework``. A rebuild from the
-pinned bmlib commit should reproduce it; this script is the one definition of
-how it is computed, so a CI rebuild-and-compare guard and a person checking by
-hand cannot disagree over the recipe.
+one SHA-256 over every file in ``BmlibFFI.xcframework``. The pinned bmlib
+release's copy has the same hash; this script is the one definition of how it
+is computed, so the CI guard and a person checking by hand cannot disagree
+over the recipe.
 
 The recipe:
 

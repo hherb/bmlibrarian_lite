@@ -15,7 +15,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 #if os(macOS)
-import BmlibCore
+import Bmlib
 import XCTest
 @testable import BioMedLit
 
@@ -106,6 +106,24 @@ final class LibrarySourceTests: XCTestCase {
         }
         XCTAssertEqual(data, bytes)
         XCTAssertEqual(file, k.file)
+    }
+
+    /// The library keeps a JATS as it was served, and bmlib reads it by its
+    /// declaration (bmlib#491): a Latin-1 deposit another app kept is usable.
+    func testJATSInADeclaredEncodingIsUsable() throws {
+        let (access, _) = try freshLibrary()
+        let src = try source(access)
+        var bytes = jats(pmid: "1", doi: "10.1/a")
+        let declared = try XCTUnwrap(bytes.range(of: Data("UTF-8".utf8)))
+        bytes.replaceSubrange(declared, with: Data("ISO-8859-1".utf8))
+        let title = try XCTUnwrap(bytes.range(of: Data("A trial".utf8)))
+        bytes.replaceSubrange(title, with: [0xC9] + Data("tude".utf8)) // "Étude" in Latin-1
+        XCTAssertNil(String(data: bytes, encoding: .utf8), "the fixture must not be UTF-8")
+        _ = try kept(src, bytes, kind: "jats", paper: paper(doi: "10.1/a"))
+        guard case let .usable(data, _) = src.jats(for: paper(doi: "10.1/a")) else {
+            return XCTFail("not usable: \(src.jats(for: paper(doi: "10.1/a")))")
+        }
+        XCTAssertEqual(data, bytes)
     }
 
     func testForeignLibraryJATSIsWrongPaper() throws {
@@ -239,6 +257,7 @@ final class LibrarySourceTests: XCTestCase {
     func testJATSParseReasonIsBmlibsText() {
         XCTAssertEqual(LibrarySource.jatsReason(JatsError.Xml(reason: "unexpected end")), "unexpected end")
         XCTAssertEqual(LibrarySource.jatsReason(JatsError.Resource(reason: "no thread")), "no thread")
+        XCTAssertEqual(LibrarySource.jatsReason(JatsError.Encoding(reason: "not UTF-8")), "not UTF-8")
         XCTAssertEqual(LibrarySource.jatsReason(JatsError.NestingTooDeep(depth: 600, limit: 512)),
                        "JATS document nests 600 elements deep, beyond the 512 this reader accepts")
         XCTAssertThrowsError(try parseJats(xml: "<article><front>")) { error in

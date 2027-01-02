@@ -15,7 +15,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 #if os(macOS)
-import BmlibCore
+import Bmlib
 import XCTest
 @testable import BioMedLit
 
@@ -145,6 +145,24 @@ final class LibraryClearTests: XCTestCase {
         let listing = try listing(access)
         XCTAssertFalse(listing.problems.isEmpty)
         XCTAssertTrue(try XCTUnwrap(listing.papers.first).usersUnknown, "\(listing.problems)")
+    }
+
+    /// bmlib-ffi's `uncounted_record`: a temp in `records/` may be another
+    /// app's record not yet written in full; one beside the files is no record.
+    func testAHalfWrittenRecordLeavesTheUsersUnknown() throws {
+        let (access, root, _) = try shared()
+        let folder = try XCTUnwrap(try listing(access).papers.first).folder
+        // the name Python's `atomic_write` gives its temporary: `.<name>.<32 hex>.tmp`
+        let temp = ".other.json.\(String(repeating: "0a", count: 16)).tmp"
+        let paper = root.appendingPathComponent("papers/\(folder)")
+        try Data("{".utf8).write(to: paper.appendingPathComponent(temp))
+        let beside = try listing(access)
+        XCTAssertFalse(beside.problems.isEmpty, "the temp is reported")
+        XCTAssertFalse(try XCTUnwrap(beside.papers.first).usersUnknown, "\(beside.problems)")
+        try FileManager.default.moveItem(at: paper.appendingPathComponent(temp),
+                                         to: paper.appendingPathComponent("records/\(temp)"))
+        let among = try listing(access)
+        XCTAssertTrue(try XCTUnwrap(among.papers.first).usersUnknown, "\(among.problems)")
     }
 
     func testAnUnrecordedFileIsListedForNoAppAndRemoved() throws {

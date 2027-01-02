@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-import BmlibCore
+import Bmlib
 import XCTest
 @testable import BioMedLit
 
@@ -97,8 +97,8 @@ final class RetractionContractTests: XCTestCase {
         return try JSONSerialization.data(withJSONObject: try XCTUnwrap(row["body"]))
     }
 
-    private func status(_ row: [String: Any]) throws -> UInt16 {
-        UInt16(try XCTUnwrap(row["status"] as? Int))
+    private func status(_ row: [String: Any]) throws -> Int32 {
+        Int32(try XCTUnwrap(row["status"] as? Int))
     }
 
     // MARK: - FFI to the fixture's JSON

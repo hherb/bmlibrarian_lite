@@ -15,7 +15,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 #if os(macOS)
-import BmlibCore
+import Bmlib
 import Foundation
 
 /// bmlib's own wording for a library error, read by `errorDescription` (the
@@ -26,7 +26,7 @@ extension LibraryError: CustomStringConvertible {}
 /// An open library folder with access to it started: what the app holds from
 /// launch (or a choice) until it quits or the user stops using the library.
 ///
-/// No BmlibCore type is public here (the rule of `BmlibJATSAdapter`): the app
+/// No Bmlib type is public here (the rule of `BmlibJATSAdapter`): the app
 /// sees the folder, and the library calls of later steps go through BioMedLit.
 public final class LibraryAccess: @unchecked Sendable {
 

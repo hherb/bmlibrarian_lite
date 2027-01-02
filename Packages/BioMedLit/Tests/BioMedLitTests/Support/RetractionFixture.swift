@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-import BmlibCore
+import Bmlib
 import Foundation
 
 /// A small Retraction Watch export in the real export's columns (header from

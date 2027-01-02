@@ -15,7 +15,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import Foundation
-import BmlibCore
+import Bmlib
 
 /// Crossref's retraction relations for a list of DOIs, over `URLSession`.
 ///
@@ -97,7 +97,7 @@ public actor RetractionCrossrefLookup {
             return unreachable(batch, SearchTransport.failure(for: error))
         }
 
-        let parsed = parseCrossrefRetractionResponse(status: UInt16(clamping: status), body: body, requestedDois: batch.dois)
+        let parsed = parseCrossrefRetractionResponse(status: Int32(clamping: status), body: body, requestedDois: batch.dois)
         let statusFailure: RequestFailure? = status == BioMedLitConstants.httpStatusOK ? nil : .httpStatus(status)
         return Dictionary(uniqueKeysWithValues: parsed.map { doi, result in
             guard case .unreachable(let reason) = result else {

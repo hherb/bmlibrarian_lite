@@ -13,10 +13,9 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-// One value each, read by both the Android config and cargo-ndk below: the
-// APK's ABIs must be exactly the ones the Rust library is built for, and
-// cargo-ndk's API level is the app's minimum SDK. 64-bit only (maintainer
-// decision 2026-10-17, doc/cross_platform/bmlib_sync/uniffi_spike.md).
+// The APK's ABIs must be exactly the ones bmlib's AAR carries its Rust library
+// for, and the AAR's minimum SDK is 26 too. 64-bit only (maintainer decision
+// 2026-10-17, doc/cross_platform/bmlib_sync/uniffi_spike.md).
 val bmlibAbis = listOf("arm64-v8a", "x86_64")
 val appMinSdk = 26
 
@@ -34,8 +33,9 @@ android {
         // Custom test runner for Hilt dependency injection in instrumented tests
         testInstrumentationRunner = "com.bmlibrarian.factchecker.HiltTestRunner"
 
-        // 64-bit only: the ABIs cargo-ndk builds bmlib's Rust library for.
-        // A 32-bit APK would ship without the library and crash at its first call.
+        // 64-bit only: the ABIs bmlib's AAR carries its Rust library for. JNA
+        // brings 32-bit libraries too, so without the filter a 32-bit device
+        // would install the app and crash at its first call.
         ndk {
             abiFilters += bmlibAbis
         }
@@ -154,21 +154,27 @@ tasks.withType<Test>().configureEach {
     }
 }
 
-// SPIKE (WP-2, doc/cross_platform/bmlib_sync/uniffi_spike.md): bmlib's Rust
-// crate through UniFFI. The .so files are built by cargo-ndk from a bmlib
-// checkout named by `bmlib.dir` in local.properties (relative to this project's
-// root, where local.properties lives) or BMLIB_DIR in the environment (CI: an
-// actions/checkout of hherb/bmlib at the pinned commit).
+// bmlib's Rust crate through UniFFI, as bmlib's own Android library
+// (doc/cross_platform/bmlib_sync/uniffi_spike.md). The committed AAR
+// (bmlibAndroidAar, from the bmlib release; BmlibFFI.pin.json holds its digest)
+// carries the Kotlin bindings, the .so for both ABIs and the R8 keep rules, so
+// an APK or bundle needs no Rust and never ships without the library.
 //
-// - The checkout must be at the commit the committed Kotlin bindings
-//   (org/bmlib/ffi/bmlib_ffi.kt) were generated from: BmlibFFI.pin.json's
-//   bmlibCommit, the one pin both apps share. checkBmlibPin refuses any other
-//   commit, or uncommitted changes under rust/, before cargo runs, because a
-//   library from another commit fails UniFFI's checksum check at its first
-//   call. -Pbmlib.allowUnpinnedCommit=true builds anyway, with a warning.
-// - With no checkout configured, nothing here runs: a debug build carries no
-//   library and BmlibJatsFfiTest skips itself. A release APK or bundle is
-//   refused instead (checkBmlibForRelease), so no release ships without it.
+// JVM unit tests cannot load an Android .so. They load a host libbmlib_ffi
+// through JNA, which cargo builds from a bmlib checkout named by `bmlib.dir` in
+// local.properties (relative to this project's root, where local.properties
+// lives) or BMLIB_DIR in the environment (CI: an actions/checkout of
+// hherb/bmlib at the pinned commit).
+//
+// - The checkout must be at the commit the AAR was built from:
+//   BmlibFFI.pin.json's bmlibCommit, the one pin both apps share. checkBmlibPin
+//   refuses any other commit, or uncommitted changes under rust/, before cargo
+//   runs, because a library from another commit fails UniFFI's checksum check
+//   at its first call. -Pbmlib.allowUnpinnedCommit=true builds anyway, with a
+//   warning.
+// - With no checkout configured, nothing below runs and the bmlib FFI tests
+//   skip themselves (CI fails if they skip).
+val bmlibAndroidAar = "libs/bmlib-android-0.7.0.aar"
 val bmlibDir: File? = run {
     val props = Properties()
     val local = rootProject.file("local.properties")
@@ -177,7 +183,6 @@ val bmlibDir: File? = run {
         ?.takeIf { it.isNotBlank() }
         ?.let { rootProject.file(it) }
 }
-val bmlibJniLibs = layout.buildDirectory.dir("generated/bmlib/jniLibs")
 val bmlibHostLib = layout.buildDirectory.dir("generated/bmlib/host")
 val bmlibPinFile: File = rootProject.file("../../Packages/BioMedLit/Frameworks/BmlibFFI.pin.json")
 val bmlibAllowUnpinnedProperty = "bmlib.allowUnpinnedCommit"
@@ -201,36 +206,6 @@ fun gitOutput(dir: File, vararg args: String): String? {
         .start()
     val output = process.inputStream.bufferedReader().readText().trim()
     return if (process.waitFor() == 0) output else null
-}
-
-// Every release APK or bundle must carry the library for every ABI it ships.
-// Unit tests and debug builds are not hooked, so they keep working (and the
-// FFI test keeps skipping) without a bmlib checkout.
-val checkBmlibForRelease = tasks.register("checkBmlibForRelease") {
-    group = "bmlib"
-    description = "Fail a release build that would ship without $bmlibLibraryName"
-    val configured = bmlibDir != null
-    val abis = bmlibAbis
-    doLast {
-        if (!configured) {
-            throw GradleException(
-                "A release build needs bmlib's Rust library ($bmlibLibraryName), and no bmlib " +
-                    "checkout is configured. Set bmlib.dir in local.properties, or BMLIB_DIR, to a " +
-                    "checkout at BmlibFFI.pin.json's bmlibCommit " +
-                    "(doc/cross_platform/bmlib_sync/uniffi_spike.md)."
-            )
-        }
-        val jniLibs = bmlibJniLibs.get().asFile
-        val missing = abis.filterNot { File(jniLibs, "$it/$bmlibLibraryName").isFile }
-        if (missing.isNotEmpty()) {
-            throw GradleException("cargoNdkBmlib produced no $bmlibLibraryName for $missing under $jniLibs")
-        }
-    }
-}
-val bmlibReleasePackagingTasks =
-    setOf("assembleRelease", "bundleRelease", "packageRelease", "packageReleaseBundle")
-tasks.matching { it.name in bmlibReleasePackagingTasks }.configureEach {
-    dependsOn(checkBmlibForRelease)
 }
 
 if (bmlibDir != null) {
@@ -260,54 +235,25 @@ if (bmlibDir != null) {
             val problem = when {
                 pinned == null -> "no bmlibCommit could be read from $pin"
                 head == null -> "$checkout is not a git checkout, so its commit cannot be checked"
-                head != pinned -> "$checkout is at $head, but the committed Kotlin bindings were " +
-                    "generated from $pinned (BmlibFFI.pin.json)"
+                head != pinned -> "$checkout is at $head, but the committed AAR was built " +
+                    "from $pinned (BmlibFFI.pin.json)"
                 !changes.isNullOrEmpty() -> "$checkout has uncommitted changes under rust/:\n$changes"
                 else -> null
             }
             if (problem != null) {
                 if (!allowUnpinned) {
                     throw GradleException(
-                        "bmlib's library would not match the committed bindings: $problem. " +
+                        "bmlib's host library would not match the AAR's bindings: $problem. " +
                             "Check out the pinned commit, or pass -P$bmlibAllowUnpinnedProperty=true " +
                             "to build it anyway (a mismatch fails UniFFI's checksum check at the first call)."
                     )
                 }
                 logger.warn(
-                    "WARNING: -P$bmlibAllowUnpinnedProperty=true: building bmlib's library " +
-                        "UNPINNED, so it may not match the committed bindings: $problem"
+                    "WARNING: -P$bmlibAllowUnpinnedProperty=true: building bmlib's host library " +
+                        "UNPINNED, so it may not match the AAR's bindings: $problem"
                 )
             }
         }
-    }
-
-    val cargoNdkBmlib = tasks.register<Exec>("cargoNdkBmlib") {
-        group = "bmlib"
-        description = "Build $bmlibLibraryName for ${bmlibAbis.joinToString()} with cargo-ndk"
-        dependsOn(checkBmlibPin)
-        workingDir = rustWorkspace
-        inputs.files(rustInputs)
-        outputs.dir(bmlibJniLibs)
-        // Through bmlib's wrapper, so the builder's paths are not compiled into
-        // the shipped library (bmlib#490). A shell script: macOS and Linux only (#596).
-        val remapWrapper = File(rustWorkspace, "bmlib-ffi/scripts/with-remapped-paths.sh")
-        doFirst {
-            if (!remapWrapper.isFile) {
-                throw GradleException(
-                    "$remapWrapper is missing: this bmlib checkout predates bmlib#490. " +
-                        "Check out the pinned commit."
-                )
-            }
-        }
-        commandLine(
-            listOf(remapWrapper.absolutePath, "cargo", "ndk") +
-                bmlibAbis.flatMap { listOf("-t", it) } +
-                listOf(
-                    "-p", appMinSdk.toString(),
-                    "-o", bmlibJniLibs.get().asFile.absolutePath,
-                    "build", "-p", "bmlib-ffi", "--profile", "release-ffi"
-                )
-        )
     }
 
     // The host build JVM unit tests load through JNA.
@@ -340,9 +286,6 @@ if (bmlibDir != null) {
         }
     }
 
-    android.sourceSets.getByName("main").jniLibs.srcDir(bmlibJniLibs)
-    tasks.named("preBuild") { dependsOn(cargoNdkBmlib) }
-    checkBmlibForRelease.configure { dependsOn(cargoNdkBmlib) }
     tasks.withType<Test>().configureEach {
         dependsOn(cargoHostBmlib)
         systemProperty("jna.library.path", bmlibHostLib.get().asFile.absolutePath)
@@ -416,8 +359,11 @@ dependencies {
     // Optional: NNAPI delegate for hardware acceleration on supported devices
     implementation("org.tensorflow:tensorflow-lite-gpu-delegate-plugin:0.4.4")
 
-    // SPIKE (WP-2): UniFFI's Kotlin bindings call the Rust library through JNA.
-    // The AAR carries JNA's dispatch library for each Android ABI; JVM unit
+    // bmlib for Android (org.bmlib:bmlib-android): the bare AAR from the bmlib
+    // release, until the library is on Maven Central. A bare file brings no
+    // dependencies, so JNA, which its bindings call Rust through, is named here.
+    implementation(files(bmlibAndroidAar))
+    // JNA's AAR carries its dispatch library for each Android ABI; JVM unit
     // tests need the JAR, which carries the desktop ones (darwin-aarch64 etc.).
     // 5.19.1, not 5.14.0: 5.14.0's x86_64 libjnidispatch.so has 4 KB-aligned
     // LOAD segments; 5.19.1's are 16 KB-aligned on both shipped ABIs, as

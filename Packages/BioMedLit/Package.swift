@@ -29,28 +29,18 @@ let package = Package(
             targets: ["BioMedLit"]
         ),
     ],
-    dependencies: [],
+    dependencies: [
+        // bmlib's Rust library through UniFFI: bmlib's own Swift package
+        // (module `Bmlib`), unpacked from the bmlib release's
+        // `BmlibSwift-<version>.zip` and never edited. It is committed, so an
+        // Xcode Cloud fresh clone resolves it (HANDOVER, Xcode Cloud contract);
+        // `Frameworks/BmlibFFI.pin.json` names the release and its digest.
+        .package(path: "../BmlibSwift"),
+    ],
     targets: [
-        // SPIKE (WP-2, doc/cross_platform/bmlib_sync/uniffi_spike.md): bmlib's
-        // Rust crate through UniFFI. `BmlibFFI` is the committed xcframework of
-        // dynamic frameworks built by bmlib's
-        // `rust/bmlib-ffi/scripts/build-xcframework.sh`, pinned in
-        // `Frameworks/BmlibFFI.pin.json`; a path inside this repository, so an
-        // Xcode Cloud fresh clone resolves it (HANDOVER, Xcode Cloud contract).
-        .binaryTarget(
-            name: "BmlibFFI",
-            path: "Frameworks/BmlibFFI.xcframework"
-        ),
-        // The UniFFI-generated Swift over BmlibFFI. Generated, never edited:
-        // regenerate it with the xcframework, from the same bmlib commit.
-        .target(
-            name: "BmlibCore",
-            dependencies: ["BmlibFFI"],
-            path: "Sources/BmlibCore"
-        ),
         .target(
             name: "BioMedLit",
-            dependencies: ["BmlibCore"],
+            dependencies: [.product(name: "Bmlib", package: "BmlibSwift")],
             path: "Sources/BioMedLit"
         ),
         .testTarget(

@@ -244,7 +244,7 @@ class RetractionIndexStore(
             Log.w(TAG, "Retraction Watch export refused: ${e.javaClass.simpleName}")
             return RetractionIndexRefresh.Refused("the export could not be built")
         }
-        if (build.skippedRows > 0u) Log.i(TAG, "Retraction Watch export: ${build.skippedRows} rows skipped")
+        if (build.skippedRows > 0) Log.i(TAG, "Retraction Watch export: ${build.skippedRows} rows skipped")
         if (build.unknownNatures.isNotEmpty()) {
             // Their notices decide nothing: Retraction Watch's vocabulary moved
             Log.w(TAG, "Retraction Watch natures not recognised: ${build.unknownNatures.joinToString()}")

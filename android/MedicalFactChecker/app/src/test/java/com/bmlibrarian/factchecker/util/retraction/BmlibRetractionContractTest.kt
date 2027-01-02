@@ -143,7 +143,7 @@ class BmlibRetractionContractTest {
             val doi = case.string("doi")
             val crossref = (case["crossref"] as? JsonObject)?.let { answer ->
                 val results = parseCrossrefRetractionResponse(
-                    answer.getValue("status").jsonPrimitive.int.toUShort(),
+                    answer.getValue("status").jsonPrimitive.int,
                     body(answer),
                     listOf(checkNotNull(answer.string("for") ?: doi) { "$name: no DOI to ask for" }),
                 )
@@ -165,7 +165,7 @@ class BmlibRetractionContractTest {
     fun parseCases() {
         for (case in cases("parse_cases")) {
             val results = parseCrossrefRetractionResponse(
-                case.getValue("status").jsonPrimitive.int.toUShort(),
+                case.getValue("status").jsonPrimitive.int,
                 body(case),
                 case.strings("requested"),
             )

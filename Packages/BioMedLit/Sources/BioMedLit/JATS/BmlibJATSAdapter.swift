@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-import BmlibCore
+import Bmlib
 import Foundation
 
 /// SPIKE (WP-2): parse JATS with bmlib's Rust reader and map the result into
@@ -42,46 +42,37 @@ public enum BmlibJATS {
     /// many commits, so it cannot tell two builds of one version apart. The
     /// commit that built the binary is recorded in
     /// `Frameworks/BmlibFFI.pin.json`, not in the binary.
-    public static var bmlibVersion: String { BmlibCore.bmlibVersion() }
-
-    /// The message a document that is not UTF-8 is refused with.
-    static let notUTF8Message =
-        "the document is not valid UTF-8; bmlib's reader takes UTF-8 text only, "
-        + "so a document in another declared encoding (which XMLParser would honour) "
-        + "cannot be read through it"
+    public static var bmlibVersion: String { Bmlib.bmlibVersion() }
 
     /// Parse a JATS document with bmlib and map it into ``JATSArticle``.
     ///
-    /// Only UTF-8 is read. The FFI takes a string, so the bytes are decoded
-    /// here, as UTF-8, before bmlib sees them; a document declaring another
-    /// encoding (`<?xml … encoding="ISO-8859-1"?>`, or UTF-16) is refused,
-    /// where `JATSXMLParser`'s `XMLParser` honours the declaration. Reading
-    /// such documents needs bytes across the FFI, which is bmlib work.
+    /// bmlib decodes the bytes itself, as its own tiers do (bmlib#491): the
+    /// byte-order mark and the XML declaration decide between UTF-8, UTF-16,
+    /// ISO-8859-1 and US-ASCII. Any other encoding, and bytes the declared
+    /// one cannot decode, are refused, where `JATSXMLParser`'s `XMLParser`
+    /// reads more.
     ///
     /// A **panic** inside Rust is not a ``JATSParseError``: UniFFI raises it
-    /// as BmlibCore's own internal error (`UniffiInternalError.rustPanic`,
+    /// as Bmlib's own internal error (`UniffiInternalError.rustPanic`,
     /// file-private to the generated bindings), so it reaches the caller as
     /// a plain `Error` that only a catch-all `catch` sees.
     ///
-    /// - Parameter data: The JATS XML bytes (UTF-8).
+    /// - Parameter data: The JATS XML bytes, as served or stored.
     /// - Returns: The mapped article.
-    /// - Throws: ``JATSParseError/parsingFailed(_:)`` when the bytes are not
-    ///   UTF-8 (``notUTF8Message``), or with the XML reader's own reason when
-    ///   bmlib refuses the document as malformed XML.
+    /// - Throws: ``JATSParseError/parsingFailed(_:)`` with bmlib's own reason
+    ///   when it cannot read the bytes as text or refuses the document as
+    ///   malformed XML.
     public static func parse(data: Data) throws -> JATSArticle {
-        guard let xml = String(data: data, encoding: .utf8) else {
-            throw JATSParseError.parsingFailed(notUTF8Message)
-        }
         do {
-            return map(try parseJats(xml: xml))
-        } catch JatsError.Xml(let reason) {
+            return map(try parseJatsBytes(xml: data))
+        } catch JatsError.Xml(let reason), JatsError.Encoding(let reason) {
             throw JATSParseError.parsingFailed(reason)
         }
     }
 
     /// Map bmlib's article into BioMedLit's.
     ///
-    /// Internal so BioMedLit's public API exposes no BmlibCore type; the
+    /// Internal so BioMedLit's public API exposes no Bmlib type; the
     /// tests reach it through `@testable import`.
     ///
     /// - Parameter article: bmlib's parse.

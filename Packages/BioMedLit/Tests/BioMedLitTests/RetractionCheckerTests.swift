@@ -15,7 +15,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import XCTest
-import BmlibCore
+import Bmlib
 @testable import BioMedLit
 
 /// Each paper's verdict from the index, Crossref and its own label, decided by

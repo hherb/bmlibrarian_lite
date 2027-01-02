@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-import BmlibCore
+import Bmlib
 import XCTest
 @testable import BioMedLit
 
@@ -82,6 +82,30 @@ final class BmlibJATSParityTests: XCTestCase {
         let referenceIdentities: [String]
         let referenceFieldCounts: [Int]
         let abstract: [String]
+
+        /// This subset with every script character printed plain.
+        var plainScripts: Agreed {
+            let plain = BmlibJATSParityTests.plainScripts
+            return Agreed(
+                pmcId: pmcId, doi: doi, pmid: pmid, journal: plain(journal), year: year, volume: volume,
+                issue: issue, pages: pages, title: plain(title), authors: authors.map(plain),
+                figures: figures.map(plain), tables: tables.map(plain), referenceCount: referenceCount,
+                referenceIdentities: referenceIdentities.map(plain), referenceFieldCounts: referenceFieldCounts,
+                abstract: abstract.map(plain)
+            )
+        }
+    }
+
+    /// Unicode's superscript and subscript digits and signs, each with the
+    /// plain character bmlib printed it for (bmlib#952: `10<sup>3</sup>` is
+    /// `10³`). BioMedLit still prints `103` (#862), so both parsers' texts are
+    /// compared with these plain.
+    private static let scriptCharacters: [Character: Character] = Dictionary(
+        uniqueKeysWithValues: zip("⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻₀₁₂₃₄₅₆₇₈₉₊₋", "0123456789+-0123456789+-")
+    )
+
+    private static func plainScripts(_ text: String) -> String {
+        String(text.map { scriptCharacters[$0] ?? $0 })
     }
 
     /// Fields reported but not asserted.
@@ -144,7 +168,7 @@ final class BmlibJATSParityTests: XCTestCase {
 
     /// Acceptance criterion 1: `parse_jats` is callable from BioMedLit.
     func testParseJatsIsCallableThroughUniFFI() throws {
-        XCTAssertEqual(BmlibJATS.bmlibVersion, "0.4.0")
+        XCTAssertEqual(BmlibJATS.bmlibVersion, "0.7.0")
         let xml = """
             <article><front><article-meta><title-group><article-title>T</article-title>\
             </title-group></article-meta></front><body><sec><title>S</title><p>P</p></sec></body></article>
@@ -155,7 +179,7 @@ final class BmlibJATSParityTests: XCTestCase {
     }
 
     /// Malformed XML is a ``JATSParseError/parsingFailed(_:)`` carrying the
-    /// XML reader's reason, not the debug spelling of BmlibCore's error.
+    /// XML reader's reason, not the debug spelling of Bmlib's error.
     func testMalformedXMLThrowsParsingFailedWithTheReadersReason() {
         XCTAssertThrowsError(try BmlibJATS.parse(data: Data("<article><body>".utf8))) { error in
             guard case JATSParseError.parsingFailed(let reason) = error else {
@@ -167,17 +191,33 @@ final class BmlibJATSParityTests: XCTestCase {
         }
     }
 
-    /// A document in a declared non-UTF-8 encoding is refused with a message
-    /// that says why (bmlib reads UTF-8 only), not parsed as mojibake.
-    func testNonUTF8DocumentIsRefusedWithAClearMessage() {
-        var latin1 = Data(#"<?xml version="1.0" encoding="ISO-8859-1"?><article><front>"#.utf8)
-        latin1.append(contentsOf: [0x3C, 0x70, 0x3E, 0xE9, 0x3C, 0x2F, 0x70, 0x3E]) // <p>é</p> in Latin-1
-        latin1.append(Data("</front></article>".utf8))
-        XCTAssertThrowsError(try BmlibJATS.parse(data: latin1)) { error in
-            guard case JATSParseError.parsingFailed(let reason) = error else {
-                return XCTFail("expected JATSParseError.parsingFailed, got \(error)")
+    /// A title `Caf<0xE9>` (Latin-1's `é`) under `declaration`.
+    private static func latin1Titled(declaration: String) -> Data {
+        var data = Data("\(declaration)<article><front><article-meta><title-group><article-title>Caf".utf8)
+        data.append(0xE9)
+        data.append(Data("</article-title></title-group></article-meta></front></article>".utf8))
+        return data
+    }
+
+    /// bmlib reads the bytes by their declaration, as the deposit was served
+    /// (bmlib#491), so a Latin-1 document is read and not refused.
+    func testADocumentInADeclaredEncodingIsRead() throws {
+        let latin1 = Self.latin1Titled(declaration: #"<?xml version="1.0" encoding="ISO-8859-1"?>"#)
+        XCTAssertEqual(try BmlibJATS.parse(data: latin1).title, "Café")
+    }
+
+    /// Bytes bmlib cannot read as text are refused with its own reason, never
+    /// parsed as mojibake: Latin-1 with no declaration, and an encoding it
+    /// does not read.
+    func testBytesThatAreNotTextAreRefusedWithBmlibsReason() {
+        for declaration in ["", #"<?xml version="1.0" encoding="windows-1252"?>"#] {
+            XCTAssertThrowsError(try BmlibJATS.parse(data: Self.latin1Titled(declaration: declaration))) { error in
+                guard case JATSParseError.parsingFailed(let reason) = error else {
+                    return XCTFail("expected JATSParseError.parsingFailed, got \(error)")
+                }
+                XCTAssertFalse(reason.isEmpty)
+                XCTAssertFalse(reason.contains("Encoding("), "debug text leaked: \(reason)")
             }
-            XCTAssertEqual(reason, BmlibJATS.notUTF8Message)
         }
     }
 
@@ -213,6 +253,8 @@ final class BmlibJATSParityTests: XCTestCase {
         var swiftSeconds = 0.0, rustSeconds = 0.0
         // Authors are compared by name only, so affiliations need their own check.
         var articlesWithAffiliations = 0
+        // Articles whose agreed subsets differ until script characters are plain (#862).
+        var articlesReadApartByScripts = 0
         // The timing loop parses every article 2 × timingRepetitions more
         // times, so it runs only on request (BMLIB_PARITY_TIMING=1); otherwise
         // each article is parsed once by each parser and no time is reported.
@@ -230,11 +272,10 @@ final class BmlibJATSParityTests: XCTestCase {
             // bmlib keeps an abstract section deposited as a title alone (BMJ's
             // `<sec><title> Abstract</title></sec>`); BioMedLit drops it.
             // Classified (b) in the spike record; compared with it removed.
-            XCTAssertEqual(
-                Self.agreed(swift, droppingTitleOnlyAbstractSections: false),
-                Self.agreed(rust, droppingTitleOnlyAbstractSections: true),
-                "\(name): the agreed subset differs"
-            )
+            let swiftAgreed = Self.agreed(swift, droppingTitleOnlyAbstractSections: false)
+            let rustAgreed = Self.agreed(rust, droppingTitleOnlyAbstractSections: true)
+            if swiftAgreed != rustAgreed { articlesReadApartByScripts += 1 }
+            XCTAssertEqual(swiftAgreed.plainScripts, rustAgreed.plainScripts, "\(name): the agreed subset differs")
 
             // Nothing BioMedLit titles is lost: every section path the Swift
             // parser produces also exists in bmlib's tree.
@@ -242,8 +283,9 @@ final class BmlibJATSParityTests: XCTestCase {
             // Except Europe PMC's injected associated-data block, a copy of the
             // supplementary legends and the data statement, which bmlib drops
             // (bmlib#497) and BioMedLit still prints (#587).
-            let missing = Set(swiftReport.sectionPaths.filter { !$0.hasPrefix(">Associated Data") })
-                .subtracting(rustReport.sectionPaths)
+            let missing = Set(swiftReport.sectionPaths.filter { !$0.hasPrefix(">Associated Data") }
+                                .map(Self.plainScripts))
+                .subtracting(rustReport.sectionPaths.map(Self.plainScripts))
             XCTAssertTrue(missing.isEmpty, "\(name): sections only Swift has: \(missing.sorted())")
             // The exemption holds only while bmlib really drops the block.
             XCTAssertFalse(
@@ -287,6 +329,9 @@ final class BmlibJATSParityTests: XCTestCase {
             report.append(entry)
         }
         XCTAssertGreaterThan(articlesWithAffiliations, 0, "bmlib linked no affiliations in the corpus")
+        // The exemption holds only while BioMedLit prints a script's digits plain.
+        XCTAssertGreaterThan(articlesReadApartByScripts, 0,
+                             "BioMedLit prints script digits as bmlib does (#862); compare without plainScripts")
         if timed {
             print(String(format: "[bmlib-parity] corpus total (mean of %d runs): swift %.2f ms, rust %.2f ms",
                          repetitions, swiftSeconds * 1000, rustSeconds * 1000))
