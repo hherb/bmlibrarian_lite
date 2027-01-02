@@ -170,7 +170,7 @@ def _decoded_json(response: requests.Response) -> Any:
     """
     try:
         return json.loads(response.content, strict=False)
-    except ValueError:
+    except (ValueError, RecursionError):
         return _NOT_JSON
 
 

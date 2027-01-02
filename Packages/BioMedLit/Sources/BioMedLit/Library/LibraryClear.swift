@@ -15,7 +15,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 #if os(macOS)
-import BmlibCore
+import Bmlib
 import Foundation
 
 /// One source file in a paper's folder, as the manual clear lists it.
@@ -78,7 +78,7 @@ public struct LibraryListedPaper: Sendable, Equatable {
 public struct LibraryListing: Sendable, Equatable {
     /// Every paper folder, ordered by name.
     public let papers: [LibraryListedPaper]
-    /// Each thing the scan found odd and did not use, as Swift prints the
+    /// Each thing the scan found out of order, as Swift prints the
     /// generated `LibraryProblem` (bmlib-ffi exports no Display for it).
     /// shortcut: no sentence per kind yet (as StudyAnalyzer's clear); give
     /// each one before the App Store release.
@@ -289,13 +289,19 @@ public enum LibraryClear {
     }
 
     /// The folder of a problem that leaves some of its records unread, so
-    /// its users are not all known; nil for any other problem.
+    /// its users are not all known; nil for any other problem. bmlib-ffi's
+    /// own rule (`uncounted_record`, behind `FileUsers.complete`).
     private static func folderWithUnreadRecords(_ problem: LibraryProblem) -> String? {
         switch problem {
         case let .unreadableRecord(folder, _, _), let .unreadableFolder(folder, _), let .newerRecord(folder, _, _),
              let .recordNotDownloaded(folder, _), let .misnamedRecord(folder, _):
             return folder
-        case .leftoverTemp, .conflictingIds, .unrecordedFile, .strayEntry:
+        case let .leftoverTemp(folder, name):
+            // a temp in `records/` may be a record not yet written in full
+            return name.hasPrefix(BioMedLitConstants.libraryRecordsPrefix) ? folder : nil
+        // bmlib counts the folder's records as complete beside each of these
+        case .conflictingIds, .bidiControl, .unrecordedFile, .strayEntry, .badFolderName, .undecodableName,
+             .specialFile, .strayFolder:
             return nil
         }
     }

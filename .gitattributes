@@ -8,12 +8,14 @@ doc/cross_platform/jats_corpus/*.xml -text
 # diff, which is exactly the noise the trailing newline is there to avoid.
 doc/cross_platform/jats_corpus/*.json -text
 
-# SPIKE (WP-2): the committed bmlib xcframework and its generated bindings.
-# Nothing in it is line-translated: its treeSha256 (BmlibFFI.pin.json) hashes
-# the bytes. Only the Mach-O slices (every file named BmlibFFI) are binary; the
-# header, modulemap and Info.plist files stay diffable text, so a rebuild's
-# change to them shows in review. The Swift and Kotlin are generated.
-Packages/BioMedLit/Frameworks/BmlibFFI.xcframework/** -text
-Packages/BioMedLit/Frameworks/BmlibFFI.xcframework/**/BmlibFFI binary
-Packages/BioMedLit/Sources/BmlibCore/bmlib_ffi.swift linguist-generated=true
-android/MedicalFactChecker/app/src/main/java/org/bmlib/ffi/bmlib_ffi.kt linguist-generated=true
+# bmlib's packaged libraries, committed as its release publishes them
+# (BmlibFFI.pin.json; bmlib-release.yml compares them with the release's files).
+# Nothing in the Swift package is line-translated: the pin's treeSha256 hashes
+# the xcframework's bytes, and the whole package is compared with the release's.
+# Only the Mach-O slices (every file named BmlibFFI) and the Android library
+# are binary; the header, modulemap and Info.plist files stay diffable text, so
+# a new release's change to them shows in review. The Swift is generated.
+Packages/BmlibSwift/** -text
+Packages/BmlibSwift/BmlibFFI.xcframework/**/BmlibFFI binary
+Packages/BmlibSwift/Sources/Bmlib/bmlib_ffi.swift linguist-generated=true
+android/MedicalFactChecker/app/libs/*.aar binary

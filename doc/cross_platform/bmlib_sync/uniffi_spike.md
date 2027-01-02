@@ -5,6 +5,15 @@
 
 **Verdict: Phase 4 consumes Rust.**
 
+*Since the sync to bmlib 0.16.0 (2027-01-02)* the apps take bmlib's own packaged libraries
+from its release, committed unedited: the Swift package in `Packages/BmlibSwift` (module
+`Bmlib`, in place of the `BmlibCore` target) and the Android library in
+`android/MedicalFactChecker/app/libs`. `.github/workflows/bmlib-release.yml` compares both
+with the pinned release's files, in place of the rebuild in `bmlib-xcframework.yml`, and
+Gradle no longer runs cargo-ndk (`cargoNdkBmlib` and `checkBmlibForRelease` are gone; only
+the unit tests' host library is still built from a checkout). What follows is the spike's
+record and describes the arrangement before that.
+
 All five acceptance criteria were met with measured numbers. The evidence for the parse is
 narrower than a full parity proof, and is stated as such:
 

@@ -15,7 +15,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import Foundation
-import BmlibCore
+import Bmlib
 
 /// The reader-facing sentences about retraction, worded as the desktop's
 /// `retraction_text.py` words them (golden rule 13: no provider text; a

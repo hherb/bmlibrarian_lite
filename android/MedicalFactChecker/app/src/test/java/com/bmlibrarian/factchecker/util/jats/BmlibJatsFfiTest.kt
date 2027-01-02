@@ -63,7 +63,7 @@ class BmlibJatsFfiTest {
 
     @Test
     fun parseJatsIsCallableThroughUniFFI() {
-        assertEquals("0.4.0", bmlibVersion())
+        assertEquals("0.7.0", bmlibVersion())
         val article = parseJats(
             "<article><front><article-meta><title-group><article-title>T</article-title>" +
                 "</title-group></article-meta></front><body><sec><title>S</title><p>P</p></sec></body></article>"
@@ -97,7 +97,7 @@ class BmlibJatsFfiTest {
             assertEquals("$id journal", text("journal"), article.journal)
             assertEquals("$id year", text("year"), article.year)
             assertEquals("$id volume", text("volume"), article.volume)
-            assertEquals("$id title", text("title"), article.title)
+            assertEquals("$id title", text("title"), plainScripts(article.title))
             assertEquals("$id authors", count("authorCount"), article.authors.size)
             assertEquals("$id figures", count("figureCount"), article.figures.size)
             assertEquals("$id tables", count("tableCount"), article.tables.size)
@@ -113,5 +113,17 @@ class BmlibJatsFfiTest {
             assertTrue("$id has body sections", article.bodySections.isNotEmpty())
         }
         println("[bmlib-ffi] 7 corpus articles parsed through JNA in %.1f ms".format(totalNanos / 1e6))
+    }
+
+    /**
+     * [text] with Unicode's superscript and subscript digits and signs printed plain. bmlib
+     * prints a `<sup>` or `<sub>` of digits with them (`10³`, bmlib#952); the manifest holds
+     * what the app's own reader still prints, `103` (#862), and moves when that is ported.
+     */
+    private fun plainScripts(text: String): String = text.map { SCRIPT_CHARACTERS[it] ?: it }.joinToString("")
+
+    private companion object {
+        val SCRIPT_CHARACTERS: Map<Char, Char> =
+            "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻₀₁₂₃₄₅₆₇₈₉₊₋".zip("0123456789+-0123456789+-").toMap()
     }
 }

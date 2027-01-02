@@ -69,9 +69,10 @@ def refuses_json_value(text: str) -> bool:
             json.loads(text)
         except json.JSONDecodeError:
             return False
-        except ValueError:
+        except (ValueError, RecursionError):
             # An integer longer than sys.get_int_max_str_digits(): a number
-            # JSON's grammar reads, refused for its size, not a syntax error
+            # JSON's grammar reads, refused for its size, not a syntax error.
+            # Nesting past the stack is refused the same way.
             return True
         return True
     return False

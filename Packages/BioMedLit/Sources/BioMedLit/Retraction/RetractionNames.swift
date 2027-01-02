@@ -14,7 +14,7 @@
 // You should have received a copy of the GNU Affero General Public License
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
-import BmlibCore
+import Bmlib
 
 /// bmlib's retraction enums by the names
 /// `doc/cross_platform/retraction_parity/retraction_status.json` gives them,

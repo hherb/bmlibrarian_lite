@@ -1,14 +1,19 @@
 {
-  "comment": "SPIKE (WP-2). The one bmlib pin for both apps: the commit that built BmlibFFI.xcframework and Sources/BmlibCore/bmlib_ffi.swift (bmlib's rust/bmlib-ffi/scripts/build-xcframework.sh) and generated android/MedicalFactChecker/app/src/main/java/org/bmlib/ffi/bmlib_ffi.kt. All three are regenerated together, from one bmlib commit; a binding generated from another commit fails UniFFI's checksum check at first call. Android's Gradle cargo tasks read bmlibCommit from this file and refuse a bmlib checkout at any other commit (override: -Pbmlib.allowUnpinnedCommit=true). treeSha256 is defined and computed by treeSha256Script; run it with --check on this file. The xcframework and bmlib_ffi.swift are the bmlib-xcframework workflow's own build (xcode is that runner's), which every PR rebuilds and compares; its header says how to re-pin (#583).",
+  "comment": "The one bmlib pin for both apps: the bmlib release whose files are committed here. Packages/BmlibSwift is that release's swiftPackage file unpacked (module Bmlib over BmlibFFI.xcframework), and its androidLibrary file is the AAR in android/MedicalFactChecker/app/libs (Kotlin bindings, the .so for both ABIs, R8 rules); neither is edited. bmlibCommit is the release tag's commit: Android's JVM unit tests build their host library from a bmlib checkout at it, and Gradle's checkBmlibPin refuses any other (override: -Pbmlib.allowUnpinnedCommit=true), because a library from another commit may fail UniFFI's checksum check at its first call, or pass it and misread a record (the checksums cover function signatures, not a record's fields). rustc is the release build's, which that host build uses too. The bmlib-release workflow downloads both files from the release on every PR, checks each sha256 and compares them with what is committed; its header says how to re-pin. treeSha256 is defined and computed by treeSha256Script over the committed xcframework, so the Python suite checks it with no network.",
   "bmlibRepository": "https://github.com/hherb/bmlib",
-  "bmlibCommit": "747e7a8098c46f88703ee2a7e977934006bb9ecb",
-  "bmlibBranch": "main",
-  "bmlibCrateVersion": "0.4.0",
+  "bmlibRelease": "v0.16.0",
+  "bmlibCommit": "5bb6a6f02a37bcdf5ca415c465044309197104c6",
+  "bmlibCrateVersion": "0.7.0",
   "uniffiVersion": "0.32.2",
   "rustc": "1.98.0",
-  "xcode": "16.4",
-  "profile": "release-ffi",
-  "features": "default-features = false (no sqlite, no http-ureq)",
+  "swiftPackage": {
+    "file": "BmlibSwift-0.7.0.zip",
+    "sha256": "f72e14d0de327a7e4c55506808bc7ce6cec950d5040828f4aa2beed7da80e0e7"
+  },
+  "androidLibrary": {
+    "file": "bmlib-android-0.7.0.aar",
+    "sha256": "bef0db6e4fb9ac94eb2311c6518277e9bbc33f12250cfc05a18b396cb89b3488"
+  },
   "slices": [
     "ios-arm64",
     "ios-arm64_x86_64-simulator",
@@ -19,5 +24,5 @@
     "macOS": "14.0"
   },
   "treeSha256Script": ".github/scripts/xcframework_tree_sha256.py",
-  "treeSha256": "3a4635bc0ecc0f4837a7be5797df9b35d716e61bb8842eeecc4002543c410b63"
+  "treeSha256": "f22954fbe8f49c929b63db28fcbe3530cd87c0da5353b6a743ca79441a7663d9"
 }

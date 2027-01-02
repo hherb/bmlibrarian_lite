@@ -45,10 +45,18 @@ def test_near_match_is_highlighted_with_the_note() -> None:
 
 
 def test_quote_contradicting_the_abstract_is_never_highlighted() -> None:
-    """A changed number or a dropped negation is shown apart, unhighlighted."""
+    """A changed number, word or exponent, or a dropped negation, is shown apart."""
     cases = [
         (ABSTRACT, "Mortality fell by 21%."),
         ("The drug was not effective in adults.", "The drug was effective in adults."),
+        (
+            "Overall the drug was safe in older adults over ten years.",
+            "Overall the placebo was safe in older adults over ten years.",
+        ),
+        (
+            "Counts reached 10⁵ cells in adults given the drug daily.",
+            "Counts reached 105 cells in adults given the drug daily.",
+        ),
     ]
     for abstract, passage in cases:
         assert find_passage_in_abstract(abstract, passage) is None

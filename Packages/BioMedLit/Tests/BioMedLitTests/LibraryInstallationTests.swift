@@ -15,7 +15,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import XCTest
-import BmlibCore
+import Bmlib
 @testable import BioMedLit
 
 /// The installation's id and label for the shared paper library: both must be

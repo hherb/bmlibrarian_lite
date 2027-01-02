@@ -15,7 +15,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import XCTest
-import BmlibCore
+import Bmlib
 @testable import BioMedLit
 
 /// The stored Retraction Watch index: read only while current, and replaced
@@ -122,7 +122,7 @@ final class RetractionIndexStoreTests: RecordingLoggerTestCase {
         try storeIndex(RetractionFixture.retractions(20), dataAsOf: "2026-01-01")
         StubURLProtocol.stubbed = (200, RetractionFixture.csv(RetractionFixture.retractions(kept)))
         let outcome = await store().refreshIfStale(now: RetractionFixture.now)
-        XCTAssertEqual(outcome, .refreshed(noticeCount: UInt64(kept)))
+        XCTAssertEqual(outcome, .refreshed(noticeCount: Int64(kept)))
 
         try FileManager.default.removeItem(at: directory)
         try storeIndex(RetractionFixture.retractions(20), dataAsOf: "2026-01-01")

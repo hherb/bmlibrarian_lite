@@ -94,7 +94,7 @@ class RetractionIndexStoreTest {
         assertEquals(RetractionIndexRefresh.Refreshed(3), store.refreshIfStale(RetractionFixture.nowMs, "t@example.org"))
         val index = store.currentIndex(RetractionFixture.nowMs)
         assertEquals(RetractionFixture.TODAY, index?.dataAsOf())
-        assertEquals(3uL, index?.noticeCount())
+        assertEquals(3L, index?.noticeCount())
         val url = stub.requestedUrls.first()
         assertTrue(url, url.startsWith(RetractionConstants.RETRACTION_WATCH_EXPORT_URL))
         assertTrue(url, url.contains("mailto=t@example.org"))

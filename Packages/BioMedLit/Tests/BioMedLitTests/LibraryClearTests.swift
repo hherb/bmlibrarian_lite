@@ -15,7 +15,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 #if os(macOS)
-import BmlibCore
+import Bmlib
 import XCTest
 @testable import BioMedLit
 
@@ -145,6 +145,34 @@ final class LibraryClearTests: XCTestCase {
         let listing = try listing(access)
         XCTAssertFalse(listing.problems.isEmpty)
         XCTAssertTrue(try XCTUnwrap(listing.papers.first).usersUnknown, "\(listing.problems)")
+        XCTAssertFalse(try bmlibCountsEveryUser(access, folder: folder))
+    }
+
+    /// bmlib-ffi's `uncounted_record`: a temp in `records/` may be another
+    /// app's record not yet written in full; one beside the files is no record.
+    func testAHalfWrittenRecordLeavesTheUsersUnknown() throws {
+        let (access, root, _) = try shared()
+        let folder = try XCTUnwrap(try listing(access).papers.first).folder
+        // the name Python's `atomic_write` gives its temporary: `.<name>.<32 hex>.tmp`
+        let temp = ".other.json.\(String(repeating: "0a", count: 16)).tmp"
+        let paper = root.appendingPathComponent("papers/\(folder)")
+        try Data("{".utf8).write(to: paper.appendingPathComponent(temp))
+        let beside = try listing(access)
+        XCTAssertFalse(beside.problems.isEmpty, "the temp is reported")
+        XCTAssertFalse(try XCTUnwrap(beside.papers.first).usersUnknown, "\(beside.problems)")
+        XCTAssertTrue(try bmlibCountsEveryUser(access, folder: folder))
+        try FileManager.default.moveItem(at: paper.appendingPathComponent(temp),
+                                         to: paper.appendingPathComponent("records/\(temp)"))
+        let among = try listing(access)
+        XCTAssertTrue(try XCTUnwrap(among.papers.first).usersUnknown, "\(among.problems)")
+        XCTAssertFalse(try bmlibCountsEveryUser(access, folder: folder))
+    }
+
+    /// bmlib's own answer to what `usersUnknown` mirrors, so a rule bmlib
+    /// changes fails here. Any digest asks it.
+    private func bmlibCountsEveryUser(_ access: LibraryAccess, folder: String) throws -> Bool {
+        let digest = String(repeating: "0", count: 64)
+        return try XCTUnwrap(try access.library.scan().usedBy(folder: folder, sha256: digest)).complete
     }
 
     func testAnUnrecordedFileIsListedForNoAppAndRemoved() throws {
@@ -316,9 +344,9 @@ final class LibraryClearTests: XCTestCase {
 
     func testProblemsText() {
         XCTAssertNil(LibraryClear.problemsText([]))
-        XCTAssertEqual(LibraryClear.problemsText(["a"]), "The library scan also found 1 thing it did not use: a.")
+        XCTAssertEqual(LibraryClear.problemsText(["a"]), "The library scan also found 1 thing out of order: a.")
         XCTAssertEqual(LibraryClear.problemsText(["a", "b"]),
-                       "The library scan also found 2 things it did not use: a; b.")
+                       "The library scan also found 2 things out of order: a; b.")
     }
 
     func testLabelIsTheTitleOrTheFolder() {

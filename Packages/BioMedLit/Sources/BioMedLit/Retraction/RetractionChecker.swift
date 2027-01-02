@@ -15,7 +15,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 import Foundation
-import BmlibCore
+import Bmlib
 
 /// One paper to check: the identifiers and label its record carries.
 public struct RetractionPaper: Hashable, Sendable {
@@ -212,7 +212,7 @@ extension PaperRetractionCheck {
     ///   - paper: The paper the check failed for.
     ///   - date: When the check was attempted.
     public static func failed(for paper: RetractionPaper, at date: Date) -> PaperRetractionCheck {
-        let label = BmlibCore.retractionStatus(doi: nil, export: nil, crossref: nil, publicationTypes: paper.publicationTypes)
+        let label = Bmlib.retractionStatus(doi: nil, export: nil, crossref: nil, publicationTypes: paper.publicationTypes)
         guard label.status == .retracted else { return failed(at: date) }
         return PaperRetractionCheck(verdict: label, checkedAt: date, exportDataAsOf: nil, crossrefFailure: nil)
     }
@@ -232,7 +232,7 @@ extension PaperRetractionCheck {
         let maxAge = TimeInterval(BioMedLitConstants.retractionCheckMaxAgeDays) * TransparencyConstants.secondsPerDay
         guard now.timeIntervalSince(checkedAt) <= maxAge, unanswered.isEmpty, isReadable else { return false }
         if isRetracted { return true }
-        let label = BmlibCore.retractionStatus(doi: nil, export: nil, crossref: nil, publicationTypes: publicationTypes)
+        let label = Bmlib.retractionStatus(doi: nil, export: nil, crossref: nil, publicationTypes: publicationTypes)
         return label.status != .retracted
     }
 

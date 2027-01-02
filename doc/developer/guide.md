@@ -241,7 +241,9 @@ bmlibrarian_lite/
 ├── docs/superpowers/        # Feature plans and design specs (plans/, specs/)
 ├── ios/                     # iOS + macOS multiplatform app (Swift/SwiftUI)
 ├── android/                 # Android app (Kotlin/Compose)
-└── Packages/BioMedLit/      # Shared Swift package (iOS/macOS), incl. BmlibFFI.xcframework
+└── Packages/
+    ├── BioMedLit/           # Shared Swift package (iOS/macOS)
+    └── BmlibSwift/          # bmlib's own Swift package, as released (BmlibFFI.xcframework)
 ```
 
 ### Core Components
@@ -1059,7 +1061,7 @@ port (`rust/` in bmlib). This repository relates to it in three ways.
 The desktop's runtime dependency is declared in `pyproject.toml`:
 
 ```toml
-"bmlib>=0.13.0",
+"bmlib>=0.16.0",
 ```
 
 `uv.lock` records the version resolved from PyPI. bmlib's core needs only
@@ -1074,7 +1076,7 @@ reader:
 | `bmlib.publications.retractions` | `import_retraction_watch_export`, `lookup_retractions` | `retraction_export.py` |
 | `bmlib.publications.schema` | `ensure_schema` (the export copy's tables) | `retraction_export.py` |
 | `bmlib.db` | `connect_sqlite` | `retraction_export.py` |
-| `bmlib.citations` | `find_passage`, `PassageMatch` (citation highlighting; its contradiction guard sets the 0.13.0 floor) | `gui/text_highlighting.py` |
+| `bmlib.citations` | `find_passage`, `PassageMatch` (citation highlighting; its guard rejects a near match that changes what the source says) | `gui/text_highlighting.py` |
 | `bmlib.llm.utils` | `strict_json_loads` (a model's JSON, NaN and Infinity refused; #761) | `agents/base.py`, `agents/scoring_agent.py`, `agents/citation_agent.py`, `quality/quality_agent.py`, `quality/study_classifier.py`, `benchmarking/quality_runner.py`, `pmc_open_data.py`, `search_failures.py` |
 | `bmlib.agents` | `JSON_CORRECTION_NOTE` (the retry's note after unreadable JSON) | `agents/base.py` |
 | `bmlib.fulltext.pdf_converter` | `PyMuPDFConverter`, `PDFLimit`, `PDFErrorKind`, `PDFExtractionError` (a PDF's text, whose fault a failed read is; #762) | `pdf_utils.py`, `fulltext_discovery.py`, `full_text_upload.py` |
@@ -1151,28 +1153,35 @@ The ledger's shape, the check's exit codes and how to start a sync are in
 The iOS/macOS and Android apps call bmlib's Rust crate through UniFFI
 (decision record: `doc/cross_platform/bmlib_sync/uniffi_spike.md`). They use
 it for the retraction rule, Crossref request and parse, and the Retraction
-Watch index, so all three platforms decide a verdict by the same code;
-`BmlibJATSAdapter` (Swift) and the Android FFI tests also exercise its JATS
-parser.
+Watch index, so all three platforms decide a verdict by the same code. macOS
+also uses its shared paper library (`BioMedLit/Library/`), which checks a kept
+article's XML with bmlib's JATS parser. Elsewhere only `BmlibJATSAdapter`
+(Swift) and the Android FFI tests exercise that parser.
 
 - **The one pin for both apps** is
-  `Packages/BioMedLit/Frameworks/BmlibFFI.pin.json` (`bmlibCommit`, the
-  rustc, UniFFI and Xcode versions, and the xcframework's tree hash). The
-  generated bindings, `Packages/BioMedLit/Sources/BmlibCore/bmlib_ffi.swift`
-  and `android/…/org/bmlib/ffi/bmlib_ffi.kt`, and the committed
-  `BmlibFFI.xcframework` must all come from that commit; a binding from
-  another fails UniFFI's checksum check at its first call.
-- **Swift**: the `BmlibCore` target wraps the committed xcframework. The
-  `bmlib xcframework` workflow rebuilds it from the pin on every pull request
-  and fails unless it matches; its header says how to re-pin (the committed
-  copy is that workflow's own build).
-- **Android**: Gradle builds the `.so` files with cargo-ndk from a bmlib
-  checkout named by `bmlib.dir` in `local.properties` or `BMLIB_DIR`, and
-  `checkBmlibPin` refuses a checkout at any other commit
-  (`-Pbmlib.allowUnpinnedCommit=true` builds anyway, with a warning). The FFI
-  suites skip without a checkout locally; `android-tests.yml` checks bmlib
-  out at the pin and fails a skipped run. To get a checkout at the pin:
+  `Packages/BioMedLit/Frameworks/BmlibFFI.pin.json`: the bmlib release
+  (`bmlibRelease`, its commit, the crate, rustc and UniFFI versions), the
+  release's two files with their SHA-256, and the xcframework's tree hash.
+  Both apps take bmlib's packaged libraries from that one release, committed
+  here unedited because neither is on a registry yet; the library and its
+  generated bindings travel together in each, so they cannot disagree.
+- **Swift**: `Packages/BmlibSwift/` is the release's `BmlibSwift-<crate>.zip`
+  unpacked (module `Bmlib`: the xcframework, the generated bindings and
+  bmlib's own extensions). BioMedLit depends on it by path.
+- **Android**: `app/libs/bmlib-android-<crate>.aar` is the release's Android
+  library (the bindings, the `.so` files for `arm64-v8a` and `x86_64`, and its
+  own R8 rules). The app needs no Rust toolchain. Only the JVM unit tests do:
+  the AAR's device libraries do not load on a desktop JVM, so Gradle builds
+  the host library from a bmlib checkout named by `bmlib.dir` in
+  `local.properties` or `BMLIB_DIR`, and `checkBmlibPin` refuses a checkout at
+  any other commit (`-Pbmlib.allowUnpinnedCommit=true` builds anyway, with a
+  warning). The FFI suites skip without a checkout locally;
+  `android-tests.yml` checks bmlib out at the pin and fails a skipped run. To
+  get a checkout at the pin:
   `git -C ~/src/bmlib worktree add --detach <dir> <bmlibCommit>`.
+- **The `bmlib release files` workflow** (`bmlib-release.yml`) downloads the
+  pinned release on every pull request and fails unless the committed package
+  and library are its files, byte for byte; its header says how to re-pin.
 
 ### A version floor and two pins
 
@@ -1180,11 +1189,11 @@ parser.
 |-----|-------|---------------|
 | Python dependency | `pyproject.toml` floor (`uv.lock` records one resolution) | The oldest bmlib the desktop accepts; CI and PyPI installs take the newest release |
 | Ledger commit | `ledger.json` `bmlib_commit` | The bmlib changelog the ledger is triaged against |
-| FFI commit | `BmlibFFI.pin.json` `bmlibCommit` | The Rust library both apps link |
+| FFI release | `BmlibFFI.pin.json` `bmlibRelease` (and its `bmlibCommit`) | The bmlib release whose Swift package and Android library the apps link |
 
-They move independently. The ledger and FFI entries name commits; the Python
-entry names a version. Bump each on its
-own pull request, with the checks above.
+They can move independently. The ledger and FFI entries name commits; the
+Python entry names a version. A sync to a bmlib release moves all three
+together, with the checks above.
 
 ## Code Style Requirements
 
@@ -1462,7 +1471,7 @@ pytest --cov=src/bmlibrarian_lite --cov-report=html
 |----------|------|--------|
 | `python-tests.yml` | every PR and push to `master` | `pytest`, the bmlib ledger at its pin, the lint delta |
 | `bmlib-drift.yml` | Mondays, and by hand | the bmlib ledger against bmlib's `main` |
-| `bmlib-xcframework.yml` | every PR and push to `master` | `BmlibFFI.xcframework` and both bindings rebuilt from the pin, compared |
+| `bmlib-release.yml` | every PR and push to `master` | the committed Swift package and Android library compared with the pinned bmlib release's files |
 | `swift-tests.yml` | every PR and push to `master` | BioMedLit and the app's Swift tests |
 | `swift-integration-tests.yml` | daily | Swift tests against live PMC |
 | `android-tests.yml` | every PR and push to `master` | Gradle unit tests, the bmlib FFI tests included |

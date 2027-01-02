@@ -15,7 +15,7 @@
 // along with this program. If not, see <https://www.gnu.org/licenses/>.
 
 #if os(macOS)
-import BmlibCore
+import Bmlib
 import Foundation
 
 /// The fetch's library: an open library folder (step 3a's ``LibraryAccess``)
@@ -61,11 +61,8 @@ public final class LibrarySource: FullTextLibrary {
         let at = "\(held.file.folder)/\(held.file.name)"
         let article: JatsArticle
         do {
-            guard let xml = String(data: held.bytes, encoding: .utf8) else {
-                return unusable(BioMedLitConstants.libraryJATSUnparseableNote(
-                    file: at, reason: BioMedLitConstants.libraryJATSNotUTF8Reason))
-            }
-            article = try parseJats(xml: xml)
+            // the bytes as kept: bmlib reads them by their declaration (bmlib#491)
+            article = try parseJatsBytes(xml: held.bytes)
         } catch {
             return unusable(BioMedLitConstants.libraryJATSUnparseableNote(file: at, reason: Self.jatsReason(error)))
         }
@@ -225,7 +222,11 @@ public final class LibrarySource: FullTextLibrary {
     /// name or installation, a newer record). Our own reason (a `String`: a
     /// kind or digest the library has not) is no reachability failure; any
     /// other error (a panic in bmlib) waits, so the source is kept, not lost.
-    /// Exhaustive, so a case bmlib adds fails the build here.
+    /// Exhaustive, so a case bmlib adds fails the build here. bmlib also
+    /// returns `Io` for some refusals that stay until the folder is put right
+    /// (a JATS in an encoding it does not read, bmlib#849; a folder whose
+    /// records it cannot read, bmlib#778): those wait too, so the source is
+    /// kept, and the reader's sentence promises no return.
     static func waits(_ error: Any) -> Bool {
         switch error {
         case let error as LibraryError:
@@ -245,7 +246,8 @@ public final class LibrarySource: FullTextLibrary {
     /// error.
     static func jatsReason(_ error: Error) -> String {
         switch error {
-        case let JatsError.Xml(reason), let JatsError.Resource(reason): return reason
+        case let JatsError.Xml(reason), let JatsError.Resource(reason), let JatsError.Encoding(reason):
+            return reason
         case let JatsError.NestingTooDeep(depth, limit):
             return BioMedLitConstants.libraryJATSNestingReason(depth: depth, limit: limit)
         default: return "\(error)"

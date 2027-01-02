@@ -115,7 +115,7 @@ class MantaClient:
         status = response.status_code
         try:
             answer = response.json()
-        except ValueError:
+        except (ValueError, RecursionError):
             answer = None
         if not HTTP_OK_MIN <= status <= HTTP_OK_MAX:
             message = answer.get("error") if isinstance(answer, dict) else None

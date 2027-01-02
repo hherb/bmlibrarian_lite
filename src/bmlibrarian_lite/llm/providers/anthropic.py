@@ -323,7 +323,7 @@ class AnthropicProvider(BaseProvider):
         if json_mode:
             try:
                 json.loads(content)
-            except json.JSONDecodeError:
+            except (ValueError, RecursionError):
                 content = self._extract_json(content)
 
         return LLMResponse(
@@ -355,7 +355,7 @@ class AnthropicProvider(BaseProvider):
             try:
                 json.loads(candidate)
                 return candidate
-            except json.JSONDecodeError:
+            except (ValueError, RecursionError):
                 pass
 
         # Try to find raw JSON object
@@ -365,7 +365,7 @@ class AnthropicProvider(BaseProvider):
             try:
                 json.loads(candidate)
                 return candidate
-            except json.JSONDecodeError:
+            except (ValueError, RecursionError):
                 pass
 
         return text

@@ -923,6 +923,10 @@ public enum BioMedLitConstants {
     /// (bmlib's `PAPERS_DIR`): a file is at `<root>/papers/<folder>/<name>`.
     public static let libraryPapersFolderName = "papers"
 
+    /// What a scan's problem puts before the name of a file in a paper
+    /// folder's `records/` (bmlib's `RECORDS_DIR`, as `records/<name>`).
+    public static let libraryRecordsPrefix = "records/"
+
     /// bmlib's name for a PDF source file (`SourceKind::Pdf`), as a
     /// `LibraryFileReference` and `Document` store it.
     public static let libraryKindPDF = "pdf"
@@ -1128,7 +1132,7 @@ public enum BioMedLitConstants {
     /// What the scan found odd, under the list.
     public static func libraryClearProblems(_ problems: [String]) -> String {
         "The library scan also found \(problems.count == 1 ? "1 thing" : "\(problems.count) things") "
-            + "it did not use: \(problems.joined(separator: "; "))."
+            + "out of order: \(problems.joined(separator: "; "))."
     }
 
     /// A document's note when its library file was removed in the manual clear.
@@ -1199,16 +1203,13 @@ public enum BioMedLitConstants {
     ///
     /// - Parameters:
     ///   - file: The file as "folder/name".
-    ///   - reason: Why: the XML reader's text, or ``libraryJATSNotUTF8Reason``.
+    ///   - reason: Why, in bmlib's own text: the XML reader's, or the encoding's.
     public static func libraryJATSUnparseableNote(file: String, reason: String) -> String {
         "Not serving the library's JATS \(file): it does not parse (\(reason)); looking further."
     }
 
-    /// The reason a library JATS does not parse when its bytes are not UTF-8.
-    public static let libraryJATSNotUTF8Reason = "it is not UTF-8"
-
     /// bmlib-ffi's text for a JATS refused for nesting too deep.
-    public static func libraryJATSNestingReason(depth: UInt64, limit: UInt64) -> String {
+    public static func libraryJATSNestingReason(depth: Int64, limit: Int64) -> String {
         "JATS document nests \(depth) elements deep, beyond the \(limit) this reader accepts"
     }
 
