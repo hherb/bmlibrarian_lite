@@ -1447,85 +1447,44 @@ public final class JATSXMLParser: NSObject {
         return html
     }
 
-    /// Build an HTML table from TableInfo.
+    /// A table's markdown as HTML: one `<table>` per panel, each header row in
+    /// its `<thead>`.
     private func buildHTMLTable(_ table: JATSTableInfo) -> String {
-        var html: [String] = []
-
-        // Parse the markdown table back into rows for HTML generation
-        // This is a workaround since we currently store markdown format
-        let tableRows = parseMarkdownTableRows(table.markdownContent)
-
-        guard !tableRows.isEmpty else {
+        guard !table.markdownContent.isEmpty else {
             return "<p><em>Table content unavailable</em></p>"
         }
+        return table.markdownContent.components(separatedBy: TableBuilder.panelSeparator)
+            .map(buildHTMLPanel)
+            .joined(separator: "\n")
+    }
 
-        html.append("  <table>")
-
-        // First row is header if we have more than one row
-        let hasHeader = tableRows.count > 1
-        if hasHeader {
-            html.append("    <thead>")
-            html.append("      <tr>")
-            for cell in tableRows[0] {
-                html.append("        <th>\(escapeHTML(cell))</th>")
-            }
-            html.append("      </tr>")
-            html.append("    </thead>")
+    private func buildHTMLPanel(_ markdown: String) -> String {
+        // Each line is "| a | b |", and a cell's own pipe is escaped, so " | "
+        // stands only between cells.
+        let edgeLength = 2
+        let rows = markdown.components(separatedBy: "\n").map { line in
+            line.dropFirst(edgeLength).dropLast(edgeLength).components(separatedBy: " | ")
+                .map { $0.replacingOccurrences(of: "\\|", with: "|") }
         }
+        let separator = rows.firstIndex { $0.allSatisfy { $0 == "---" } } ?? 0
+        var html = ["  <table>"]
 
-        // Body rows
-        let bodyRows = hasHeader ? Array(tableRows.dropFirst()) : tableRows
-        if !bodyRows.isEmpty {
-            html.append("    <tbody>")
-            for row in bodyRows {
+        func add(_ rows: [[String]], group: String, cell: String) {
+            guard !rows.isEmpty else { return }
+            html.append("    <\(group)>")
+            for row in rows {
                 html.append("      <tr>")
-                for cell in row {
-                    html.append("        <td>\(escapeHTML(cell))</td>")
-                }
+                html.append(contentsOf: row.map { "        <\(cell)>\(escapeHTML($0))</\(cell)>" })
                 html.append("      </tr>")
             }
-            html.append("    </tbody>")
+            html.append("    </\(group)>")
         }
+        // A table without a header has an empty one in markdown, which needs it.
+        add(rows[..<separator].filter { $0.contains { !$0.isEmpty } }, group: "thead", cell: "th")
+        add(Array(rows.dropFirst(separator + 1)), group: "tbody", cell: "td")
 
         html.append("  </table>")
         return html.joined(separator: "\n")
-    }
-
-    /// Parse markdown table content back into rows.
-    private func parseMarkdownTableRows(_ markdown: String) -> [[String]] {
-        var rows: [[String]] = []
-
-        let lines = markdown.components(separatedBy: "\n")
-        for line in lines {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-
-            // Skip empty lines and separator lines (| --- | --- |)
-            if trimmed.isEmpty { continue }
-            if trimmed.allSatisfy({ $0 == "|" || $0 == "-" || $0 == ":" || $0 == " " }) { continue }
-
-            // Parse cells from pipe-separated line
-            var cells: [String] = []
-            var content = trimmed
-
-            // Remove leading/trailing pipes
-            if content.hasPrefix("|") { content = String(content.dropFirst()) }
-            if content.hasSuffix("|") { content = String(content.dropLast()) }
-
-            // Split by pipe and trim
-            let parts = content.components(separatedBy: "|")
-            for part in parts {
-                // Unescape any escaped pipes
-                let cell = part.trimmingCharacters(in: .whitespaces)
-                    .replacingOccurrences(of: "\\|", with: "|")
-                cells.append(cell)
-            }
-
-            if !cells.isEmpty {
-                rows.append(cells)
-            }
-        }
-
-        return rows
     }
 
     /// Format a reference as HTML.
@@ -1858,6 +1817,7 @@ extension JATSXMLParser: XMLParserDelegate {
             return
         }
         guard !inSubArticle else { return }
+        partCellText(at: elementName)
 
         switch elementName {
         // Document structure
@@ -1983,6 +1943,13 @@ extension JATSXMLParser: XMLParserDelegate {
             if innermostExhibit != nil {
                 exhibitFootnoteDepth += 1
             }
+        case "table":
+            // A table inside a cell is not one of the `<table-wrap>`'s own, and
+            // its rows join the table around it.
+            let nearest = elementStack.dropLast().last { $0 == "table" || $0 == "table-wrap" }
+            if inTableWrap, nearest == "table-wrap" {
+                withCurrentTable { $0.startPanel() }
+            }
         case "thead":
             if inTableWrap {
                 withCurrentTable { $0.startHeader() }
@@ -1997,12 +1964,12 @@ extension JATSXMLParser: XMLParserDelegate {
             }
         case "th":
             if inTableWrap {
-                let colspan = Int(attributeDict["colspan"] ?? "1") ?? 1
+                let colspan = columnSpan(attributeDict["colspan"])
                 withCurrentTable { $0.startCell(isHeader: true, colspan: colspan) }
             }
         case "td":
             if inTableWrap {
-                let colspan = Int(attributeDict["colspan"] ?? "1") ?? 1
+                let colspan = columnSpan(attributeDict["colspan"])
                 withCurrentTable { $0.startCell(isHeader: false, colspan: colspan) }
             }
         case "list":
@@ -2060,9 +2027,45 @@ extension JATSXMLParser: XMLParserDelegate {
             currentXrefType = attributeDict["ref-type"]
             currentXrefRid = attributeDict["rid"]
 
+        case "break":
+            // White space between the words beside it (#855). The buffer decides
+            // at once, a cell when its table ends.
+            if JATSLineBreaks.isWhiteSpace(between: currentText) {
+                appendText(" ")
+            }
+            if inTableWrap {
+                withCurrentTable { $0.breakCellLine() }
+            }
+
         default:
             break
         }
+    }
+
+    /// Read a cell's `colspan`, which JATS lets a deposit set to any string.
+    ///
+    /// - Parameter raw: The attribute's value, or `nil` where there is none.
+    /// - Returns: The span, or 1 for a value that is no number or is above
+    ///   `BioMedLitConstants.maxTableColumnSpan`.
+    private func columnSpan(_ raw: String?) -> Int {
+        guard let raw, !raw.isEmpty else { return 1 }
+        if let span = Int(raw), span <= BioMedLitConstants.maxTableColumnSpan { return span }
+        BioMedLitLib.logger?.warning(
+            "JATS table cell with an unusable colspan in \(articleIdentifier); "
+                + "later cells in its row may stand one column off",
+            category: .parsing
+        )
+        return 1
+    }
+
+    /// Part the open cell's text where a line of its own starts or ends, so
+    /// `<p>64 (8.5)</p><p>67 (9.6)</p>` is not read as one number (bmlib#877).
+    ///
+    /// - Parameter elementName: The element now opening or closing.
+    private func partCellText(at elementName: String) {
+        guard inTableWrap, JATSLineBreaks.cellLineElements.contains(elementName) else { return }
+        // A word may be broken over two paragraphs; a list's `-` is a bullet.
+        withCurrentTable { $0.partCellText(elementName == "p" ? JATSLineBreaks.mark : " ") }
     }
 
     public func parser(_ parser: XMLParser, foundCharacters string: String) {
@@ -2119,6 +2122,7 @@ extension JATSXMLParser: XMLParserDelegate {
             return
         }
         guard !inSubArticle else { return }
+        partCellText(at: elementName)
 
         switch elementName {
         // Document structure

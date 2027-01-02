@@ -729,6 +729,12 @@ object Constants {
     /** Minimum length for PMID detection. */
     const val JATS_MIN_PMID_LENGTH = 7
 
+    /** The most columns one table cell may span; a larger `colspan` is not believed. */
+    const val JATS_MAX_COLUMN_SPAN = 1000
+
+    /** The most empty cells a table's short rows are padded with; past it they stay short. */
+    const val JATS_MAX_PADDING_CELLS = 100_000
+
     /** Europe PMC figure base URL. */
     const val JATS_EUROPE_PMC_FIGURE_BASE_URL = "https://europepmc.org/articles"
 

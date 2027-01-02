@@ -3268,6 +3268,42 @@
       "android": "n/a",
       "issue": null,
       "note": "Lite reads no MECA archive: preprints come through Europe PMC (their `PPR` IDs), and no platform holds an AWS key. The FFI builds without the Rust `meca` feature, and its `HttpClient` change touches only the unshipped `http-sketch`."
+    },
+    {
+      "id": "bmlib#868",
+      "title": "A `<break/>` is white space",
+      "python": "owed",
+      "swift": "ported",
+      "android": "ported",
+      "issue": "#855",
+      "note": "`JATSLineBreaks` on both apps, by hand; spec `jats_parsing.md`, *Line breaks*. The desktop renders no table cells and joins words at a `<break/>` (#861)."
+    },
+    {
+      "id": "bmlib#873",
+      "title": "Every `<table>` of a `<table-wrap>` is read whole",
+      "python": "owed",
+      "swift": "ported",
+      "android": "ported",
+      "issue": "#856",
+      "note": "Panels in both apps' `TableBuilder`; markdown puts a blank line between them. `colspan` and padding are bounded as in bmlib. The desktop renders no table cells and joins words at a `<break/>` (#861)."
+    },
+    {
+      "id": "bmlib#874",
+      "title": "A word broken after a hyphen or slash goes on",
+      "python": "owed",
+      "swift": "ported",
+      "android": "ported",
+      "issue": "#855",
+      "note": "Ported with bmlib#868. The desktop renders no table cells and joins words at a `<break/>` (#861)."
+    },
+    {
+      "id": "bmlib#877",
+      "title": "The blocks of a table cell are parted",
+      "python": "owed",
+      "swift": "ported",
+      "android": "ported",
+      "issue": "#855",
+      "note": "Ported with bmlib#868. The desktop renders no table cells and joins words at a `<break/>` (#861)."
     }
   ],
   "to_bmlib": [

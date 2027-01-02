@@ -263,10 +263,10 @@
       "label" : "Fig. 2"
     }
   ],
-  "htmlScalarCount" : 35507,
+  "htmlScalarCount" : 35583,
   "issue" : "",
   "journal" : "Scientific Reports",
-  "markdownScalarCount" : 32335,
+  "markdownScalarCount" : 32411,
   "pages" : "19569",
   "pmcId" : "PMC13294358",
   "pmid" : "42342844",
@@ -315,7 +315,7 @@
       ],
       "label" : "Table 1",
       "markdownColumnCount" : 7,
-      "markdownDigest" : "9e9f5a3babb7d94f8991e571c6e68450c6795427f34561e1364674bbd1360dda",
+      "markdownDigest" : "78061329f9be5074aabe19f66895d1e6e0ea00ac6b56cf13a3b5ff1da8ed7b25",
       "markdownRowCount" : 13
     }
   ],

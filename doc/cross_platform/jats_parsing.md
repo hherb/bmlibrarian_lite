@@ -598,6 +598,37 @@ the footnote has to say which one it is. Emit it as `"a — text"`.
 An empty label is not inert — renderers substitute `f"Figure {index + 1}"`, so
 a swallowed label becomes an invented figure number rather than a blank.
 
+## Line breaks
+
+A `<break/>` delivers no character data, so a parser without an arm for it joins
+the words on either side: `Recruiting<break/>NCT04248998` read as one word
+(#855). Inside a table cell the edges of a block do the same, and
+`<p>64 (8.5)</p><p>67 (9.6)</p>` read `64 (8.5)67 (9.6)` (bmlib#877). The rule is
+bmlib's (#868, #874, #877); its reasoning and measurements are in bmlib's
+`docs/DECISIONS.md` under *fulltext*.
+
+- **A break is one space, unless a word goes on.** After a word's hyphen (`-`,
+  U+2010, U+2011) or slash it adds nothing: `anti-<break/>inflammatory` is
+  `anti-inflammatory`. A hyphen or slash that follows white space, another of them
+  or nothing ends no word, and other dashes are no joiner.
+- **The minus sign on a marker keeps its space.** A `-` directly after a word that
+  holds an ASCII letter is a minus sign when what follows is not a letter or digit
+  (`D+/R-<break/>(n = 151)`), or when the word is printed with a `+` in the same
+  table or paragraph (`47 ER+; 25 ER-<break/>42 PR+`).
+- **A cell decides when its table ends**, because that `+` may stand in a later
+  row: the cell is handed a mark (U+0000), and the table's build settles it. The
+  text buffer decides at once, from the text before the break.
+- **In a cell, the start and end of an element that stands on a line of its own
+  part the text** (`p`, `label`, `title`, `list-item` and the others in
+  `cellLineElements` / `CELL_LINE_ELEMENTS`). A `<p>`'s edge follows the break's
+  rule, since deposits break a word over two paragraphs; any other edge is a space,
+  a list's `-` being a bullet. An edge beside a break is one break, not two.
+- **Word characters are read from ranges**, not the Unicode tables, so that every
+  platform agrees.
+
+Implemented by `JATSLineBreaks` on both apps; the tests are `JATSTableTextTests`
+(Swift) and `JATSTableTextTest` (Android).
+
 ## Table Handling
 
 JATS tables can have several structural variations that need special handling.
@@ -624,7 +655,9 @@ JATS tables can have several structural variations that need special handling.
 1. **`<td>` inside `<thead>`** - Some documents use `<td>` instead of `<th>` in headers
 2. **Colspan attributes** - Merged cells need empty placeholders
 3. **Nested lists in cells** - Lists inside table cells need proper formatting
-4. **Tables without `<thead>`** - First row with `<th>` cells should be detected as header
+4. **Tables without `<thead>`** - A *first* row made of `<th>` cells *only* is the
+   header. A row that merely starts with a `<th>` is a data row with a label, and a
+   later row of `<th>` cells stays where it stands
 5. **`<table-wrap>` inside `<table-wrap>`** - Legal via `%fn-model`, and it
    breaks two things, not one (#173).
 
@@ -645,7 +678,23 @@ JATS tables can have several structural variations that need special handling.
    because bare `<td>` text never reaches the branch that carries the second
    half.
 
+6. **Several `<table>`s in one `<table-wrap>`** (#856) - The panels of one table,
+   usually each with its own `<thead>`. Keep the rows per `<table>` and render one
+   table per panel, a blank line between them in markdown; pooled, the second
+   panel's numbers stand under no heading of their own. Tables inside an
+   `<alternatives>` are all kept (deposits group panels there, not versions). A
+   panel without a header is not given the one above. A `<table>` inside a cell
+   starts no panel: open one only when the nearest `table`/`table-wrap` ancestor is
+   the `table-wrap`.
+7. **A row wider than the first** (#856) - Never cut. See *Markdown Table
+   Generation* for the width.
+8. **`colspan` is any string** - A value that is no number or is above 1,000 is read
+   as 1 and logged: `colspan="1000000000"` on one cell held the parser for ten
+   minutes.
+
 ### TableBuilder Implementation
+
+Each panel holds its own `header_rows` and `body_rows`; the pseudocode shows one.
 
 ```pseudocode
 class TableBuilder:
@@ -661,8 +710,9 @@ class TableBuilder:
     in_cell: bool = false
 
     # Edge case handling
-    current_row_has_header_cells: bool = false
+    current_row_is_all_header_cells: bool = true
     current_colspan: int = 1
+    cell_gap: string = ""  # What parts the cell's next text from what it holds
 
     # Nested list support
     in_list: bool = false
@@ -684,15 +734,15 @@ class TableBuilder:
     function start_row():
         in_row = true
         current_row = []
-        current_row_has_header_cells = false
+        current_row_is_all_header_cells = true
 
     function end_row():
         if in_row and current_row:
             # Determine if this is a header row
             is_header_row = in_header or
-                           (current_row_has_header_cells and
+                           (current_row_is_all_header_cells and
                             not in_body and
-                            not header_rows)
+                            not header_rows and not body_rows)
 
             if is_header_row:
                 header_rows.append(current_row)
@@ -701,19 +751,19 @@ class TableBuilder:
 
         in_row = false
         current_row = []
-        current_row_has_header_cells = false
+        current_row_is_all_header_cells = true
 
     function start_cell(is_th: bool, colspan: int = 1):
         in_cell = true
         current_cell_text = ""
+        cell_gap = ""
         current_colspan = max(1, colspan)
         in_list = false
         list_item_number = 0
         pending_list_item = false
 
-        # Mark as header row if <th> or inside <thead>
-        if is_th or in_header:
-            current_row_has_header_cells = true
+        if not is_th:
+            current_row_is_all_header_cells = false
 
     function end_cell():
         if in_cell:
@@ -760,7 +810,24 @@ class TableBuilder:
 
             pending_list_item = false
 
+        if not (cell_gap == MARK and current_cell_text.ends_with(MARK)):
+            current_cell_text += cell_gap
+        cell_gap = ""
         current_cell_text += normalized
+
+    # At the start and the end of a cell line element: MARK for a <p>, else " "
+    function part_cell_text(gap: string):
+        if in_cell and current_cell_text and cell_gap != " ":
+            cell_gap = gap
+
+    # At a <break/>
+    function break_cell_line():
+        if not in_cell or not current_cell_text or pending_list_item:
+            return
+        if cell_gap == " ":
+            current_cell_text += " "
+        cell_gap = ""
+        current_cell_text += MARK
 ```
 
 ### Markdown Table Generation
@@ -769,11 +836,17 @@ class TableBuilder:
 function table_to_markdown(table: Table) -> string:
     lines = []
 
-    # Determine column count
+    # Called per panel, after the whole table's marks are settled.
+    # The first rows set the width; any row widens it as far as its last cell
+    # with text, so a note's over-declared colspan adds no blank column.
     all_rows = table.header_rows + table.body_rows
     if not all_rows:
         return ""
-    max_cols = max(len(row) for row in all_rows)
+    max_cols = max(
+        len(table.header_rows[0]) if table.header_rows else 0,
+        len(table.body_rows[0]) if table.body_rows else 0,
+        max(index_of_last_cell_with_text(row) + 1 for row in all_rows),
+    )
 
     # Header rows
     for row in table.header_rows:
@@ -795,6 +868,8 @@ function table_to_markdown(table: Table) -> string:
 
     return "\n".join(lines)
 
+# What is cut past target_cols is empty. Past 100,000 padding cells in one panel
+# its short rows stay short, so a few kilobytes cannot render gigabytes.
 function pad_row(row: list[string], target_cols: int) -> list[string]:
     if len(row) >= target_cols:
         return row[:target_cols]
@@ -803,7 +878,9 @@ function pad_row(row: list[string], target_cols: int) -> list[string]:
 
 ### HTML Table Generation (Preferred)
 
-For complex tables, HTML is more capable:
+For complex tables, HTML is more capable. One `<table>` per panel; a table without a
+header gets no `<thead>` (the apps used to print its first data row as one, drop a
+row of dashes, and split a cell at its own `|`):
 
 ```pseudocode
 function table_to_html(table: Table) -> string:
