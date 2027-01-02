@@ -289,8 +289,8 @@ Open issues by family; each issue carries the detail. None blocks another.
   caption only, so no model sees a table's numbers (the largest of these),
   **#862** the apps read 10⁵ as 105, **#162** the apps never read `rowspan`.
   **#854** share the Retraction Watch copy through the paper library.
-- **Owed from the 0.16.0 sync (ledger rows, not lodged):** the apps' OpenAI
-  request and model list (bmlib#999; `gpt-4o` ends 2027-01-14), prices (bmlib#996).
+- **Owed from the 0.16.0 sync:** **#865** the apps' OpenAI request (`gpt-4o`
+  ends 2027-01-14), **#867** prices, and #868, #869, #870 (ledger rows).
 - **From the bmlib syncs.** PR #757's issues are fixed and unreleased (a
   0.6.1 is the maintainer's call; PRs #765–#767, #771, #774, #775). Still
   deferred: #768, #769 (apps' Ollama), #770 (prompts ask for null), #773
